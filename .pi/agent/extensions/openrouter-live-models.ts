@@ -31,11 +31,24 @@ function supportsTextOutput(model: any): boolean {
   return !Array.isArray(outputs) || outputs.includes("text");
 }
 
+// Pi sends maxTokens as max_tokens on every request, and OpenRouter reserves credit for all of it.
+// Provider ceilings like 943,718 (gemini-4-carbon) caused 402s on 2026-11-19; cap at a working size.
+const MAX_OUTPUT_TOKENS = 65_536;
+function capOutput(tokens: unknown): number {
+  const n = typeof tokens === "number" && Number.isFinite(tokens) && tokens > 0 ? tokens : 16_384;
+  return Math.min(n, MAX_OUTPUT_TOKENS);
+}
+
+// ":batch" variants only work on the batch API; chat/completions returns 404 for them.
+function isBatchOnly(id: unknown): boolean {
+  return typeof id === "string" && id.endsWith(":batch");
+}
+
 function liveChatModel(model: any) {
   const contextWindow =
     model.top_provider?.context_length || model.context_length || 131_072;
   const maxTokens =
-    model.top_provider?.max_completion_tokens || Math.min(contextWindow, 16_384);
+    capOutput(model.top_provider?.max_completion_tokens || Math.min(contextWindow, 16_384));
   const inputs = Array.isArray(model.architecture?.input_modalities)
     ? model.architecture.input_modalities
     : ["text"];
@@ -104,7 +117,7 @@ export default function (pi: any) {
       const models = catalog.flatMap((model: any) => {
         if (!isChatModel(model)) return [model];
         const live = userById.get(model.id) as any;
-        if (!live) return [];
+        if (!live || isBatchOnly(model.id)) return [];
         return [{
           ...model,
           contextWindow:
@@ -112,14 +125,14 @@ export default function (pi: any) {
             live.context_length ||
             model.contextWindow,
           maxTokens:
-            live.top_provider?.max_completion_tokens || model.maxTokens,
+            capOutput(live.top_provider?.max_completion_tokens || model.maxTokens),
           cost: live.pricing ? modelCost(live.pricing) : model.cost,
         }];
       });
 
       const knownIds = new Set(models.map((model: any) => model.id));
       for (const model of userModels) {
-        if (!knownIds.has(model.id) && supportsTextOutput(model)) {
+        if (!knownIds.has(model.id) && !isBatchOnly(model.id) && supportsTextOutput(model)) {
           models.push(liveChatModel(model));
           knownIds.add(model.id);
         }
