@@ -1,0 +1,334 @@
+// Model picker with pinned favourites, and reviewer selection for work reviews (2026-11-19).
+//
+// /models            pick the session model; pinned models are listed first, in your order
+// /models <search>   same, with the search pre-filled
+// /reviewer          pick which model reviews work (quality-reviewer, evidence-auditor)
+// /reviewer auto     a model from the other vendor than the session (the default)
+// /reviewer same     the session's own model
+// /reviewer <search> a fixed model, first match of the search
+//
+// pi's built-in /model is handled before extensions run, so it cannot be replaced; it keeps working.
+// Preferences live in ~/.pi/agent/model-prefs.json. The reviewer is applied by rewriting the `model`
+// of `subagent` calls for the reviewer agents when the call leaves it unset or "inherit"; an
+// explicit model in the call is never changed, which is how the same-model fallback works.
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { DynamicBorder } from '@earendil-works/pi-coding-agent'
+import { Container, Text, fuzzyFilter, matchesKey, truncateToWidth } from '@earendil-works/pi-tui'
+
+const PREFS = process.env.PI_MODEL_PREFS || join(homedir(), '.pi', 'agent', 'model-prefs.json')
+const MAX_VISIBLE = 14
+const FAILURE = /\b429\b|rate.?limit|quota|usage limit|hit your .*limit|limit reached|overloaded|exceeded|not found|unknown model|no api key|authenticat|unavailable/i
+
+const DEFAULTS = {
+  pinned: [
+    'openai-codex/gpt-6.2-sol',
+    'openai-codex/gpt-6.1-sol',
+    'claude-bridge/claude-opus-5-5',
+    'claude-bridge/claude-sonnet-5-5',
+    'deepseek/deepseek-flash',
+    'llama-swap/ista-qwen38-27b-gsq-rco-iq3-xxs-65k-mtp',
+    'llama-swap/strata-qwen38-flash-next-gyro-s-128k',
+    'llama-swap/groot-19b-a3b-q4ks-128k',
+  ],
+  reviewer: { mode: 'auto' },
+  reviewerThinking: 'high',
+  // Session provider -> reviewer. "*" covers local models, DeepSeek, OpenRouter and the rest.
+  autoMap: {
+    'openai-codex': 'claude-bridge/claude-sonnet-5-5',
+    'claude-bridge': 'openai-codex/gpt-6.2-sol',
+    anthropic: 'openai-codex/gpt-6.2-sol',
+    '*': 'openai-codex/gpt-6.2-sol',
+  },
+  reviewerAgents: ['quality-reviewer', 'evidence-auditor'],
+}
+
+function loadPrefs() {
+  try {
+    if (existsSync(PREFS)) return { ...DEFAULTS, ...JSON.parse(readFileSync(PREFS, 'utf8')) }
+  } catch {}
+  return { ...DEFAULTS }
+}
+
+function savePrefs(prefs) {
+  const tmp = PREFS + '.tmp'
+  writeFileSync(tmp, JSON.stringify(prefs, null, 2) + '\n')
+  renameSync(tmp, PREFS)
+}
+
+const keyOf = (m) => `${m.provider}/${m.id}`
+const short = (ref) => (ref ? ref.split('/').slice(1).join('/') : '?')
+
+function findRef(ctx, ref) {
+  if (!ref) return undefined
+  const slash = ref.indexOf('/')
+  if (slash < 0) return undefined
+  const provider = ref.slice(0, slash)
+  const id = ref.slice(slash + 1)
+  return ctx.modelRegistry.getAvailable().find((m) => m.provider === provider && m.id === id)
+}
+
+// Returns { ref, why } for the reviewer of a session running `parent`; ref undefined = same model.
+function resolveReviewer(ctx, prefs, parent) {
+  const r = prefs.reviewer || { mode: 'auto' }
+  if (r.mode === 'same') return { ref: undefined, why: 'same model (chosen with /reviewer same)' }
+  let ref = r.mode === 'fixed' ? r.model : prefs.autoMap?.[parent?.provider] ?? prefs.autoMap?.['*']
+  if (parent && ref === keyOf(parent)) return { ref: undefined, why: 'reviewer is the session model' }
+  if (!findRef(ctx, ref)) return { ref: undefined, why: `${ref} is not available, using the session model` }
+  return { ref, why: r.mode === 'fixed' ? 'chosen with /reviewer' : 'other vendor (auto)' }
+}
+
+function statusText(ctx, prefs) {
+  const r = prefs.reviewer || { mode: 'auto' }
+  if (r.mode === 'same') return 'review: same model'
+  const { ref } = resolveReviewer(ctx, prefs, ctx.model)
+  const label = ref ? short(ref) : 'same model'
+  return r.mode === 'auto' ? `review: ${label} (auto)` : `review: ${label}`
+}
+
+// The picker. mode "model" switches the session model; mode "reviewer" returns a reviewer choice.
+async function pick(ctx, mode, initial) {
+  const prefs = loadPrefs()
+  return ctx.ui.custom((tui, theme, keybindings, done) => {
+    let query = initial || ''
+    let selected = 0
+    let message = ''
+    const available = ctx.modelRegistry.getAvailable()
+    const current = ctx.model ? keyOf(ctx.model) : ''
+
+    const build = () => {
+      const pinned = prefs.pinned.map((ref) => available.find((m) => keyOf(m) === ref)).filter(Boolean)
+      const pinnedKeys = new Set(pinned.map(keyOf))
+      const rest = available
+        .filter((m) => !pinnedKeys.has(keyOf(m)))
+        .sort((a, b) => a.provider.localeCompare(b.provider) || a.id.localeCompare(b.id))
+      let items = [...pinned, ...rest].map((m) => ({ kind: 'model', model: m, ref: keyOf(m), pinned: pinnedKeys.has(keyOf(m)) }))
+      if (mode === 'reviewer') {
+        const auto = resolveReviewer(ctx, { ...prefs, reviewer: { mode: 'auto' } }, ctx.model)
+        items = [
+          { kind: 'auto', label: `Auto: other vendor than the session (now ${auto.ref ? short(auto.ref) : 'same model'})` },
+          { kind: 'same', label: 'Same as the session model' },
+          ...items,
+        ]
+      }
+      if (!query) return items
+      const models = fuzzyFilter(items.filter((i) => i.kind === 'model'), query, (i) => `${i.model.id} ${i.model.provider} ${i.model.name || ''}`)
+      return models
+    }
+
+    let items = build()
+    const reviewer = prefs.reviewer || { mode: 'auto' }
+    const clamp = () => {
+      if (selected >= items.length) selected = Math.max(0, items.length - 1)
+      if (selected < 0) selected = 0
+    }
+    if (!query) {
+      const at = mode === 'reviewer'
+        ? items.findIndex((i) => (reviewer.mode === 'fixed' ? i.ref === reviewer.model : i.kind === reviewer.mode))
+        : items.findIndex((i) => i.ref === current)
+      if (at >= 0) selected = at
+    }
+
+    const container = new Container()
+    const refresh = () => {
+      items = build()
+      clamp()
+      tui.requestRender()
+    }
+
+    const render = (width) => {
+      const lines = []
+      const title = mode === 'reviewer' ? 'Reviewer for work reviews' : 'Models'
+      lines.push(theme.fg('accent', theme.bold(` ${title}`)) + theme.fg('muted', '   ★ pinned  ● current  ◆ reviewer'))
+      lines.push(theme.fg('muted', ' Search: ') + query + theme.fg('accent', '▏'))
+      lines.push('')
+      const reviewerRef = reviewer.mode === 'fixed' ? reviewer.model : resolveReviewer(ctx, prefs, ctx.model).ref
+      const start = Math.max(0, Math.min(selected - Math.floor(MAX_VISIBLE / 2), items.length - MAX_VISIBLE))
+      const end = Math.min(items.length, start + MAX_VISIBLE)
+      let lastPinned = null
+      for (let i = start; i < end; i++) {
+        const it = items[i]
+        if (!query && it.kind === 'model' && lastPinned === true && !it.pinned) lines.push(theme.fg('dim', '   ─────'))
+        if (it.kind === 'model') lastPinned = it.pinned
+        const cursor = i === selected ? theme.fg('accent', '› ') : '  '
+        let text
+        if (it.kind !== 'model') {
+          const on = reviewer.mode === it.kind
+          text = (on ? theme.fg('accent', '◆ ') : '  ') + it.label
+        } else {
+          const marks = (it.pinned ? theme.fg('warning', '★') : ' ') + (it.ref === current ? theme.fg('success', '●') : ' ') + (it.ref === reviewerRef ? theme.fg('accent', '◆') : ' ')
+          text = `${marks} ${it.model.id} ${theme.fg('muted', `[${it.model.provider}]`)}`
+        }
+        lines.push(truncateToWidth(cursor + (i === selected ? theme.bold(text) : text), width))
+      }
+      if (!items.length) lines.push(theme.fg('muted', '  No matching models'))
+      if (items.length > MAX_VISIBLE) lines.push(theme.fg('dim', `  (${selected + 1}/${items.length})`))
+      lines.push('')
+      if (message) lines.push(truncateToWidth(theme.fg('success', ' ' + message), width))
+      const enter = mode === 'reviewer' ? 'enter set reviewer' : 'enter switch model'
+      const extra = mode === 'reviewer' ? '' : ' · alt+r make reviewer'
+      lines.push(truncateToWidth(theme.fg('dim', ` ${enter} · tab pin/unpin · alt+↑/↓ move pin${extra} · esc close`), width))
+      return [...new DynamicBorder((s) => theme.fg('accent', s)).render(width), ...lines, ...new DynamicBorder((s) => theme.fg('accent', s)).render(width)]
+    }
+
+    const movePin = (delta) => {
+      const it = items[selected]
+      if (!it || it.kind !== 'model' || !it.pinned || query) return
+      const idx = prefs.pinned.indexOf(it.ref)
+      const to = idx + delta
+      if (idx < 0 || to < 0 || to >= prefs.pinned.length) return
+      prefs.pinned.splice(idx, 1)
+      prefs.pinned.splice(to, 0, it.ref)
+      savePrefs(prefs)
+      refresh()
+      selected = items.findIndex((i) => i.ref === it.ref)
+    }
+
+    return {
+      capturesViewportInput: true,
+      render,
+      invalidate() {
+        container.invalidate()
+      },
+      handleInput(data) {
+        message = ''
+        if (keybindings.matches(data, 'tui.select.cancel')) return done(null)
+        if (matchesKey(data, 'alt+up') || data === '\x1b\x1b[A') return movePin(-1)
+        if (matchesKey(data, 'alt+down') || data === '\x1b\x1b[B') return movePin(1)
+        if (keybindings.matches(data, 'tui.select.up')) {
+          selected = selected <= 0 ? items.length - 1 : selected - 1
+          return tui.requestRender()
+        }
+        if (keybindings.matches(data, 'tui.select.down')) {
+          selected = selected >= items.length - 1 ? 0 : selected + 1
+          return tui.requestRender()
+        }
+        if (matchesKey(data, 'pageUp')) {
+          selected = Math.max(0, selected - MAX_VISIBLE)
+          return tui.requestRender()
+        }
+        if (matchesKey(data, 'pageDown')) {
+          selected = Math.min(items.length - 1, selected + MAX_VISIBLE)
+          return tui.requestRender()
+        }
+        if (matchesKey(data, 'tab')) {
+          const it = items[selected]
+          if (!it || it.kind !== 'model') return
+          const idx = prefs.pinned.indexOf(it.ref)
+          if (idx >= 0) prefs.pinned.splice(idx, 1)
+          else prefs.pinned.push(it.ref)
+          savePrefs(prefs)
+          message = idx >= 0 ? `Unpinned ${it.model.id}` : `Pinned ${it.model.id}`
+          const keep = it.ref
+          refresh()
+          if (!query) selected = Math.max(0, items.findIndex((i) => i.ref === keep))
+          return
+        }
+        if (mode === 'model' && matchesKey(data, 'alt+r')) {
+          const it = items[selected]
+          if (!it || it.kind !== 'model') return
+          prefs.reviewer = { mode: 'fixed', model: it.ref }
+          savePrefs(prefs)
+          message = `Reviewer set to ${it.model.id}`
+          return tui.requestRender()
+        }
+        if (keybindings.matches(data, 'tui.select.confirm')) {
+          const it = items[selected]
+          if (!it) return
+          return done(it)
+        }
+        if (matchesKey(data, 'backspace')) {
+          query = query.slice(0, -1)
+          selected = 0
+          return refresh()
+        }
+        if (data.length === 1 && data >= ' ' && data !== '\x7f') {
+          query += data
+          selected = 0
+          return refresh()
+        }
+      },
+    }
+  })
+}
+
+export default function (pi) {
+  const rewritten = new Map()
+
+  const updateStatus = (ctx) => {
+    try {
+      if (ctx?.hasUI !== false) ctx.ui.setStatus('reviewer', statusText(ctx, loadPrefs()))
+    } catch {}
+  }
+
+  pi.on('session_start', async (_e, ctx) => updateStatus(ctx))
+  pi.on('model_select', async (_e, ctx) => updateStatus(ctx))
+
+  pi.registerCommand('models', {
+    description: 'Pick a model, with pinned favourites first (tab pins, alt+r makes it the reviewer)',
+    handler: async (args, ctx) => {
+      const choice = await pick(ctx, 'model', (args || '').trim())
+      updateStatus(ctx)
+      if (!choice || choice.kind !== 'model') return
+      const ok = await pi.setModel(choice.model)
+      if (!ok) ctx.ui.notify(`No credentials for ${choice.ref}`, 'error')
+      updateStatus(ctx)
+    },
+  })
+
+  pi.registerCommand('reviewer', {
+    description: 'Choose the model that reviews work: auto (other vendor), same, or a fixed model',
+    handler: async (args, ctx) => {
+      const prefs = loadPrefs()
+      const arg = (args || '').trim()
+      let choice
+      if (arg === 'auto' || arg === 'same') choice = { kind: arg }
+      else if (arg === 'status') {
+        const r = resolveReviewer(ctx, prefs, ctx.model)
+        ctx.ui.notify(`Reviewer: ${r.ref || 'the session model'} (${r.why})`, 'info')
+        return
+      } else if (arg) {
+        const hits = fuzzyFilter(ctx.modelRegistry.getAvailable(), arg, (m) => `${m.id} ${m.provider}`)
+        if (!hits.length) return ctx.ui.notify(`No model matches "${arg}"`, 'error')
+        choice = { kind: 'model', ref: keyOf(hits[0]) }
+      } else choice = await pick(ctx, 'reviewer')
+      if (!choice) return updateStatus(ctx)
+      prefs.reviewer = choice.kind === 'model' ? { mode: 'fixed', model: choice.ref } : { mode: choice.kind }
+      savePrefs(prefs)
+      updateStatus(ctx)
+      const r = resolveReviewer(ctx, prefs, ctx.model)
+      ctx.ui.notify(`Reviews now use ${r.ref || 'the session model'} (${r.why})`, 'info')
+    },
+  })
+
+  pi.on('tool_call', async (event, ctx) => {
+    if (event.toolName !== 'subagent' || !event.input) return undefined
+    const prefs = loadPrefs()
+    const agents = new Set(prefs.reviewerAgents || [])
+    const targets = [event.input, ...(Array.isArray(event.input.tasks) ? event.input.tasks : []), ...(Array.isArray(event.input.chain) ? event.input.chain : [])]
+    const { ref, why } = resolveReviewer(ctx, prefs, ctx.model)
+    for (const t of targets) {
+      if (!t || typeof t !== 'object' || !agents.has(t.agent)) continue
+      if (t.model && t.model !== 'inherit') continue
+      if (!ref) continue
+      t.model = prefs.reviewerThinking ? `${ref}:${prefs.reviewerThinking}` : ref
+      rewritten.set(event.toolCallId, { ref, why, parent: ctx.model ? keyOf(ctx.model) : undefined })
+    }
+    return undefined
+  })
+
+  pi.on('tool_result', async (event) => {
+    const info = rewritten.get(event.toolCallId)
+    if (!info) return undefined
+    rewritten.delete(event.toolCallId)
+    const text = (event.content || []).map((c) => (c.type === 'text' ? c.text : '')).join('\n')
+    const failed = event.isError || (FAILURE.test(text) && !/Review verdict:\s*(PASS|FIX|INCOMPLETE)/.test(text))
+    const note = failed
+      ? `\n\n[model-picker] The review ran on ${info.ref} (${info.why}) and did not complete. Run it once more ` +
+        `with model "${info.parent}" (this session's own model; explicit models are left as given) and say in your ` +
+        `final answer that the review was same-model because ${short(info.ref)} was unavailable.`
+      : `\n\n[model-picker] Reviewed by ${info.ref} (${info.why}).`
+    return { content: [...(event.content || []), { type: 'text', text: note }] }
+  })
+}

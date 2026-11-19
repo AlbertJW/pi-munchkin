@@ -1,0 +1,249 @@
+# Pi setup log
+
+## 2026-10-26 — prompt footprint + Blackhole compaction
+
+Offline audit only: SDK sessions with `fauxProvider`, no live model request. Pi
+1.4.0; agent dir `~/.pi/agent`; packages unchanged.
+
+### Before / after
+
+| Metric | Before | After | Delta |
+|---|---:|---:|---:|
+| Skills loaded | 44 | 13 | −31 |
+| Skills advertised in catalogue | 21 | 11 | −10 |
+| `formatSkillsForPrompt` chars | 8,095 | 4,360 | −3,735 (−46.1%) |
+| System-prompt chars | 25,997 | 22,410 | −3,587 (−13.8%) |
+| Registered tools | 45 | 44 | −1 |
+| Active (declared) tools | 26 | 22 | −4 |
+| Declared tool JSON chars | 38,873 | 33,099 | −5,774 (−14.9%) |
+| System prompt + tool JSON | 64,870 | 55,509 | −9,361 (−14.4%) |
+| Extensions loaded / errors | 19 / 0 | 19 / 0 | 0 |
+| Skill diagnostics | 0 | 0 | 0 |
+
+These are the trimmed-setup numbers **before** YUKI. After the later YUKI
+integration the current system prompt is 27,694 chars and the combined
+system-prompt + tool JSON total is 60,793; see “YUKI_VECT supplement” below.
+
+Baseline session: cwd `~/pi-setup-20261026/empty` (avoids a
+pi-lens scan of `$HOME`); MCP built-in excluded so no server processes start.
+
+### Skills kept (13)
+
+| Skill | Why |
+|---|---|
+| `code-review` | Review/audit is recurring work; subagents remain installed. |
+| `codebase-design` | Deep-module/seam vocabulary for real engineering work. |
+| `diagnosing-bugs` | Debugging/regression loop. |
+| `domain-modeling` | Glossary/ADR work (clip browser, handover docs). |
+| `handoff` | Long sessions; kept the agent-neutral one of two duplicates. |
+| `implement` | Spec/ticket implementation; usable without a tracker. |
+| `pr` | PR-body writing; no `gh` auth needed. |
+| `prototype` | Throwaway prototypes for design questions. |
+| `research` | Current analogue of the heavily used `deep-research` (79 reads / 40 sessions). |
+| `tdd` | Test-first work. |
+| `pi-subagents` (package) | Explains the remaining `subagent` tool. |
+| `pi-lens-ast-grep` (package) | Explains the `ast_grep_*` loader tools. |
+| `pi-lens-lsp-navigation` (package) | Explains the `lsp_navigation` loader tool. |
+
+`handoff` and `implement` are `disable-model-invocation: true`: loaded as
+`/skill:handoff` and `/skill:implement`, not advertised in the catalogue.
+They cost no always-present chars.
+
+### Skills hidden (31)
+
+Hidden with exact `-path` entries in `settings.json` `skills`, or with
+`-skills/...` package filters. Nothing was deleted. 21 of the 31 were already
+`disable-model-invocation: true` (command-only), so they cost no catalogue
+chars; the 10 advertised drops are `git-guardrails-claude-code`, `grilling`,
+`migrate-to-shoehorn`, `scaffold-exercises`, `setup-pre-commit`, `wizard`,
+`writing-for-agents`, `council-mode`, `pi-lens-write-ast-grep-rule`, and
+`pi-lens-write-tree-sitter-rule`.
+
+| Skill | Reason |
+|---|---|
+| `ask-matt` | Router/meta over this collection; never loaded. |
+| `chief-of-staff` | Subagent coordination; `pi-subagents` already does this. |
+| `claude-handoff` | Duplicate of `handoff`. |
+| `git-guardrails-claude-code` | Claude Code hook setup, not Pi. |
+| `grill-me` | Duplicate of `grilling`; no grill history. |
+| `grill-with-docs` | Duplicate of `grilling`/`domain-modeling`; unused. |
+| `grilling` | Generic stress-test loop; no history of use. |
+| `implement-spec` | Needs tracker + setup; duplicate of `implement`. |
+| `improve-codebase-architecture` | Overlaps `codebase-design`/`grilling`; unused. |
+| `loop-me` | Workflow-spec grilling; self-improvement machinery. |
+| `migrate-to-shoehorn` | Niche; `shoehorn` is not installed. |
+| `retro` | Self-improvement machinery; unused. |
+| `scaffold-exercises` | Course/exercise authoring; unused. |
+| `setup-matt-pocock-skills` | Skill/tracker setup machinery. |
+| `setup-pre-commit` | Husky/lint-staged/Prettier setup; not installed; unused. |
+| `setup-ts-deep-modules` | `dependency-cruiser` missing; setup machinery. |
+| `teach` | Teaching/course authoring; unused. |
+| `to-questionnaire` | Decision handoff; unused. |
+| `to-spec` | Requires a configured issue tracker; `gh` is unauthenticated. |
+| `to-tickets` | Requires a configured issue tracker; `gh` is unauthenticated. |
+| `triage` | Requires a configured issue tracker; `gh` is unauthenticated. |
+| `wait-what` | Meta re-pitch; unused. |
+| `wayfinder` | Requires a configured issue tracker; `gh` is unauthenticated. |
+| `wizard` | Provisioning wizard; no infra work in history. |
+| `writing-beats` | Prose writing; unused. |
+| `writing-for-agents` | Skill-authoring machinery. |
+| `writing-fragments` | Prose writing; unused. |
+| `writing-shape` | Prose writing; unused. |
+| `council-mode` (package) | No real loads; earlier grep hits were catalogue text only. |
+| `pi-lens-write-ast-grep-rule` (package) | Rule-authoring machinery. |
+| `pi-lens-write-tree-sitter-rule` (package) | Rule-authoring machinery. |
+
+`AGENTS.md` and `APPEND_SYSTEM.md` reference none of the hidden skills.
+
+### Tool changes
+
+- **pi-lens** — `~/.pi-lens/config.json` adds
+  `"tools": { "effective_config": { "enabled": false } }`. The
+  `pi_lens_activate_tools` loader and the five situational tools are unchanged.
+  A project `.pi-lens.json` can set `tools.effective_config.enabled: true`.
+- **pi-subagents** — `~/.pi/agent/extensions/subagent/config.json` adds
+  `"toolActivation": "dynamic"`. Sessions start with only `subagents_enable`;
+  calling it adds `subagent`, `bg_wait`, `subagent_supervisor`,
+  `contact_supervisor`.
+- Tradeoff: on local llama.cpp, the mid-session add costs one uncached prefill.
+  History: 52 `subagent` calls in 19 sessions, so this is paid only when
+  delegating.
+- Left alone (candidates, chars of declared JSON): `ask_user_question` 3,789;
+  hashline `grep` 2,741, `read` 2,450, `replace` 2,402, `insert` 2,280,
+  `undo_last_change` 1,836; `lens_diagnostics` 2,314; `todo` 1,951;
+  `module_report` 1,879; `plan_mode_*` 2,041; `recall` 1,283;
+  `obs_recall` 349; `web_enable` 342.
+
+### Compaction
+
+- `~/.pi/agent/pi-blackhole/pi-blackhole-config.json`: `"compaction": "auto"`
+  (was `"manual"`), `"compactionEngine": "blackhole"` kept.
+- `settings.json` now states `compaction.enabled: true` explicitly (Pi default).
+  Threshold, overflow and `/compact` still enter Blackhole's
+  `session_before_compact` hook.
+- No project `.pi/pi-blackhole-config.json` or `.pi-lens.json` under `$HOME` or
+  the known project roots (`~/projects`, `/mnt/projects`, `~/LLM`,
+  `~/AI-Media-Control`, `~/game`); no `PI_BLACKHOLE_*` or `PI_LENS_*`
+  environment override.
+- No manual-mode `*-pending.json` files were found; none were deleted.
+- Real-session check (not synthetic): the active clip-browser session contains three
+  `fromHook: true` Blackhole compactions with 7.9–10.1 KB summaries. That is
+  normal-sized, so `tailBehavior` stays at `"pi-default"`; the 42 KB synthetic
+  result was an artifact of 40 turns of identical filler.
+
+### Verification (SDK + faux, offline)
+
+- Extensions: 19 loaded, 0 errors, 0 warnings; skills: 0 diagnostics.
+- `subagents_enable`: request 1 declared `subagent`, `contact_supervisor`,
+  `subagent_supervisor`, `bg_wait`.
+- `pi_lens_activate_tools({tools:["ast_grep_search","lsp_navigation"]})`:
+  request 3 declared both tools.
+- Compaction A/B (synthetic 40-turn session; `PI_BLACKHOLE_MEMORY=false` and
+  `fetch` blocked so no worker or provider traffic):
+
+| Case | Reason | `fromHook` | Summarizer calls | Summary |
+|---|---|---|---:|---|
+| Before, `session.compact()` | manual | false | 2 | faux model text |
+| Before, threshold | threshold | false | 2 | faux model text |
+| After, `session.compact()` | manual | true | 0 | deterministic (details.compactor = vcc) |
+| After, threshold | threshold | true | 0 | deterministic (details.compactor = vcc) |
+
+Offline smoke test (expanded, still faux-only):
+
+- New-session surface: 13 skills / 11 advertised, 22 active tools, no
+  `effective_config`, `subagents_enable` present and `subagent` absent.
+- Plan mode: `/plan start` made **0 model calls**; all eight
+  `defaultPlanTools` were active. The visible hashline/edit tools are not in
+  the Plan policy: a scripted `replace` call was blocked with "not selected by
+  the Plan policy", a scripted `write` call was blocked as a mutating tool, and
+  a scripted `bash touch` was rejected by the limited-bash policy. No probe
+  files were created. `/plan exit` restored the 22-tool surface.
+- Blackhole commands registered: `blackhole`, `blackhole-memory`,
+  `blackhole-recall`, `blackhole-export`; `pi-vcc` is not registered.
+- Overflow recovery: a faux `prompt is too long` error produced
+  `reason=overflow`, `fromHook=true`, 2 requests, no native summarizer call,
+  and the retried reply `RECOVERED`; the session ended idle.
+- Threshold re-check: `reason=threshold`, `fromHook=true`,
+  `details.compactor=blackhole`.
+
+### Not verified
+
+- Real token counts, provider acceptance, and the local llama.cpp prefill cost.
+- Real TUI Plan-mode menus and interactive question flow; the SDK command path
+  (`/plan start` / `/plan exit`) and tool-call blocking were tested.
+- Real provider overflow payloads; the faux path used a standard
+  `prompt is too long` error string.
+- Real summary quality: three real manual Blackhole compactions in the
+  clip-browser session measured 7.9–10.1 KB; the 42 KB synthetic result was
+  filler-driven. Threshold/overflow summary quality is still not assessed.
+- MCP/Godot/PoB tools: the MCP built-in was excluded so no server was spawned;
+  its tools are deferred and were never in the always-on prompt.
+- Blackhole observer/reflector workers: disabled for the test.
+
+### Re-enable
+
+- **Skill**: remove its `-~/.agents/skills/<name>` line from
+  `settings.json` `skills`. For a package skill, remove the matching
+  `-skills/<name>` filter from that package's object entry. Start a new session.
+- **pi-lens tool**: delete the `tools.effective_config` entry, or set
+  `"enabled": true`; a project `.pi-lens.json` can re-enable it for that project.
+- **subagents**: set `"toolActivation"` to `"auto"` (model-dependent) or
+  `"eager"` (always on) and restart Pi.
+- **Blackhole**: set `"compaction"` back to `"manual"` (old behavior) or
+  `"off"` (Pi owns everything).
+
+### Backups
+
+| File | Backup |
+|---|---|
+| `~/.pi/agent/settings.json` | `settings.json.pre-skilltooltrim-20261026` |
+| `~/.pi-lens/config.json` | `config.json.pre-lenstools-20261026` |
+| `~/.pi/agent/extensions/subagent/config.json` | `config.json.pre-dynamictools-20261026` |
+| `~/.pi/agent/pi-blackhole/pi-blackhole-config.json` | `pi-blackhole-config.json.pre-compactionauto-20261026` |
+| `~/.pi/agent/AGENTS.md` | `AGENTS.md.pre-blackholerefs-20261026` |
+| `~/.pi/agent/APPEND_SYSTEM.md` | `APPEND_SYSTEM.md.pre-blackholerefs-20261026` |
+| `~/.pi/agent/APPEND_SYSTEM.md` (before YUKI) | `APPEND_SYSTEM.md.pre-yuki-20261026` |
+| `~/.pi/agent/pi-plan-mode.json` | `pi-plan-mode.json.pre-effectiveconfig-20261026` |
+
+### Follow-up consistency fixes (2026-10-26 15:44)
+
+- `AGENTS.md`: replaced the stale `/pi-vcc keep:0` instruction with `/blackhole`
+  (Blackhole registers `/blackhole`, not `/pi-vcc`).
+- `APPEND_SYSTEM.md`: replaced the non-existent `vcc_recall` tool with `recall`,
+  and `/pi-vcc` with `/blackhole`.
+- `pi-plan-mode.json`: removed `effective_config` from `defaultPlanTools`, since
+  that tool is now disabled in pi-lens. All remaining plan tools are active.
+- Backups: `AGENTS.md.pre-blackholerefs-20261026`,
+  `APPEND_SYSTEM.md.pre-blackholerefs-20261026`,
+  `pi-plan-mode.json.pre-effectiveconfig-20261026`.
+
+### YUKI_VECT supplement (2026-10-26 15:59)
+
+- Integrated `YUKI_VECT v6.0` at the top of `APPEND_SYSTEM.md`, above the
+  Operating contract, with an explicit hierarchy note: YUKI controls voice,
+  mode selection, and output shape; the Operating contract controls routing,
+  evidence, tool use, and safety; Plan mode wins over both.
+- Engineering turns keep the Done/Blocked close; `>> Next_Step` folds into
+  Done's "next".
+- Backup: `APPEND_SYSTEM.md.pre-yuki-20261026`.
+- Cost: +5,284 always-present system-prompt chars (about 1,320 tokens). Current
+  system prompt is 27,694 chars and system prompt + tool JSON is 60,793 — still
+  4,077 chars (−6.3%) below the original 64,870, but 5,284 above the trimmed
+  setup. Moving YUKI to a skill would recover that cost at the price of it not
+  being always-present.
+- Verified by re-running the offline inventory: 13 skills / 11 advertised, 22
+  active tools, 19 non-MCP extensions, 0 errors, 0 skill diagnostics. The full
+  smoke test still passes with YUKI present: Plan start 0 model calls, edit and
+  bash probes blocked, overflow and threshold `fromHook=true`.
+
+### History note
+
+129 session files; 3 excluded (2 `[verify-gate]`, 1 `weave_compile` benchmark),
+126 kept; 23,338 tool calls. Top tools: bash 11,065, read 4,063, edit 1,517,
+replace 1,202, write 1,118, web_search 482, todo 429.
+
+The 44 currently installed skills had **zero real loads**; they were installed
+2026-10-25. The skills that were actually used are no longer installed:
+`deep-research` (79 loads / 40 sessions), the `dev-skills` pack (200+ loads),
+`ksp-kos-agent`, `clip-catalog`, `game-asset-production`. Curation therefore
+keeps work-matching skills, not historical load counts.

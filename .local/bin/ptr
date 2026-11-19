@@ -1,0 +1,178 @@
+#!/bin/sh
+# ptr — pointer and keyboard for this COSMIC desktop.
+#
+# Pointer: `ptr-abs` creates its own absolute uinput device (ydotoold -T exits 2
+# silently in the 1.0.3/1.0.4 builds, so absolute positioning cannot use it).
+# Keyboard: ydotool through ydotoold, which needs no touch mode.
+#
+# Usage:
+#   ptr move X Y [--window ID]                 desktop pixels, or window-relative
+#   ptr click X Y [--window ID] [--right|--middle] [--double]
+#   ptr abs X Y                                raw ABS 0..65535, no scaling
+#   ptr type "text"
+#   ptr key CODE [CODE...]                     28=Enter, 15=Tab, 1=Esc
+#
+# Coordinate spaces:
+#   default          desktop pixels (2560x1440 here)
+#   --window ID      X,Y measured inside that window; its desktop origin is
+#                    looked up with `computer-use-linux windows` and added.
+#                    Use this whenever a screenshot reports cropped_to_window.
+#
+# Pixels are scaled to the device's 0..65535 range using PTR_SCREEN.
+
+set -u
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/1000}"
+SOCK="$XDG_RUNTIME_DIR/.ydotool_socket"
+YD="$HOME/.local/bin/ydotool"
+YDD="$HOME/.local/bin/ydotoold"
+PABS="$HOME/.local/bin/ptr-abs"
+SCREEN="${PTR_SCREEN:-2560x1440}"
+CUP="${CUP_BIN:-$HOME/.pi/agent/npm/node_modules/@agent-sh/computer-use-linux/npm/bin/computer-use-linux.js}"
+
+ensure_daemon() {
+  if [ -S "$SOCK" ]; then
+    # A socket file with no live daemon wedges ydotoold ("Another ydotoold is
+    # running"). Only trust it when a ydotoold process actually exists.
+    pgrep -x ydotoold >/dev/null 2>&1 && return 0
+    rm -f "$SOCK"
+  fi
+  [ -e "$SOCK" ] && rm -f "$SOCK"
+  [ -x "$YDD" ] || { echo "ptr: $YDD not installed" >&2; return 1; }
+  nohup "$YDD" --socket-path="$SOCK" --socket-perm=0600 >/tmp/ydotoold.log 2>&1 &
+  i=0
+  while [ "$i" -lt 10 ]; do
+    [ -S "$SOCK" ] && return 0
+    sleep 0.2
+    i=$((i + 1))
+  done
+  echo "ptr: ydotoold did not start; see /tmp/ydotoold.log" >&2
+  return 1
+}
+
+# window_origin ID -> "x y" on stdout, exit 1 if the window is gone
+window_origin() {
+  node "$CUP" windows 2>/dev/null | python3 -c '
+import json, sys
+want = sys.argv[1]
+try:
+    data = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+for w in data.get("windows", []):
+    if str(w.get("window_id", w.get("id"))) == want:
+        b = w.get("bounds") or w.get("geometry") or {}
+        print(int(b.get("x", 0)), int(b.get("y", 0)))
+        sys.exit(0)
+sys.exit(1)
+' "$1"
+}
+
+# Keyboard input goes to whatever has focus. On 2026-11-18 a blind `ptr type URL; ptr key 28` landed
+# in a Pi Web tab and sent the URL as a prompt to another agent session. Refuse to type or press keys
+# while an agent chat or a terminal is focused; PTR_FORCE=1 overrides after a deliberate check.
+guard_focus() {
+  [ "${PTR_FORCE:-0}" = 1 ] && return 0
+  focus=$(node "$CUP" windows 2>/dev/null | python3 -c '
+import json, sys
+try:
+    data = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+for w in data.get("windows", []):
+    if w.get("focused"):
+        print((w.get("app_id") or "") + "\t" + (w.get("title") or ""))
+        break
+')
+  case "$focus" in
+    *"Pi Web"*|*[Tt]erminal*|*[Kk]onsole*|*kitty*|*alacritty*|*foot*|*wezterm*)
+      echo "ptr: refusing keyboard input: the focused window is an agent chat or terminal (${focus#*	})." >&2
+      echo "ptr: focus the target app first (click it, then check computer_use_linux_focused_window); PTR_FORCE=1 overrides." >&2
+      exit 3
+      ;;
+  esac
+  return 0
+}
+
+usage() {
+  echo "usage: ptr {move X Y | click X Y | abs X Y | type TEXT | key CODE...} [--window ID] [--right|--middle|--double]" >&2
+  exit 2
+}
+
+[ $# -ge 1 ] || usage
+cmd=$1
+shift
+
+case "$cmd" in
+  move|click)
+    x=""; y=""; win=""; flags=""
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --window)
+          shift
+          [ $# -ge 1 ] || usage
+          win=$1
+          ;;
+        --right|--middle|--double)
+          [ "$cmd" = click ] || usage
+          flags="$flags $1"
+          ;;
+        -*)
+          usage
+          ;;
+        *)
+          if [ -z "$x" ]; then x=$1
+          elif [ -z "$y" ]; then y=$1
+          else usage
+          fi
+          ;;
+      esac
+      shift
+    done
+    [ -n "$x" ] && [ -n "$y" ] || usage
+    if [ -n "$win" ]; then
+      origin=$(window_origin "$win") || {
+        echo "ptr: no open window with id $win — re-list windows" >&2
+        exit 1
+      }
+      x=$((x + ${origin% *}))
+      y=$((y + ${origin#* }))
+    fi
+    if [ "$cmd" = move ]; then
+      exec "$PABS" move "$x" "$y" --pixels "$SCREEN"
+    else
+      # shellcheck disable=SC2086
+      exec "$PABS" click "$x" "$y" $flags --pixels "$SCREEN"
+    fi
+    ;;
+  abs)
+    [ $# -eq 2 ] || usage
+    exec "$PABS" abs "$1" "$2"
+    ;;
+  batch)
+    # ptr batch [FILE] — one device for the whole sequence; reads stdin if no file
+    exec "$PABS" batch "$@" --pixels "$SCREEN"
+    ;;
+  type)
+    [ $# -ge 1 ] || usage
+    guard_focus
+    ensure_daemon || exit 1
+    exec "$YD" type -- "$1"
+    ;;
+  key)
+    [ $# -ge 1 ] || usage
+    guard_focus
+    ensure_daemon || exit 1
+    # ydotool wants CODE:1 CODE:0 and silently treats a bare CODE as a delay, so `ptr key 1` used to
+    # do nothing at all. A bare CODE now means press and release; CODE:STATE passes through as is.
+    set -- $(for k in "$@"; do
+      case "$k" in
+        *[!0-9]*|'') printf '%s\n' "$k" ;;
+        *) printf '%s:1\n%s:0\n' "$k" "$k" ;;
+      esac
+    done)
+    exec "$YD" key "$@"
+    ;;
+  *)
+    usage
+    ;;
+esac
