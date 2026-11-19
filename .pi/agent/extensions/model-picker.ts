@@ -5,6 +5,7 @@
 // /reviewer          pick which model reviews work (quality-reviewer, evidence-auditor)
 // /reviewer auto     a model from the other vendor than the session (the default)
 // /reviewer same     the session's own model
+// /reviewer clear    forget reviewers skipped after a quota/rate-limit failure (they expire at reset anyway)
 // /reviewer <search> a fixed model, first match of the search
 //
 // pi's built-in /model is handled before extensions run, so it cannot be replaced; it keeps working.
@@ -69,6 +70,48 @@ function findRef(ctx, ref) {
   return ctx.modelRegistry.getAvailable().find((m) => m.provider === provider && m.id === id)
 }
 
+// Reviewers that just failed (quota, rate limit, missing model) are skipped until their reset time, so
+// later reviews fall back to the session model without relying on the agent reading a note. Shared
+// across sessions through a small file; entries expire on their own.
+const COOLDOWN = join(homedir(), '.pi', 'agent', 'model-picker-cooldown.json')
+const DEFAULT_COOLDOWN_MS = 30 * 60 * 1000
+
+function loadCooldown() {
+  try {
+    const all = JSON.parse(readFileSync(COOLDOWN, 'utf8'))
+    const now = Date.now()
+    return Object.fromEntries(Object.entries(all).filter(([, until]) => typeof until === 'number' && until > now))
+  } catch {
+    return {}
+  }
+}
+
+// "resets 14:20:00" or "resets 2:20pm" -> next local occurrence of that time, else 30 minutes from now.
+function resetTime(text) {
+  const m = /resets?\s+(?:at\s+)?(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap]m)?/i.exec(text)
+  if (!m) return Date.now() + DEFAULT_COOLDOWN_MS
+  let h = Number(m[1]) % 24
+  if (m[3]) h = (h % 12) + (m[3].toLowerCase() === 'pm' ? 12 : 0)
+  const t = new Date()
+  t.setHours(h, Number(m[2]), 0, 0)
+  if (t.getTime() <= Date.now()) t.setDate(t.getDate() + 1)
+  return t.getTime()
+}
+
+function markFailed(ref, text) {
+  if (!ref) return undefined
+  const all = loadCooldown()
+  all[ref] = resetTime(text)
+  try {
+    const tmp = COOLDOWN + '.tmp'
+    writeFileSync(tmp, JSON.stringify(all, null, 2) + '\n')
+    renameSync(tmp, COOLDOWN)
+  } catch {}
+  return all[ref]
+}
+
+const clock = (ms) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+
 // Returns { ref, why } for the reviewer of a session running `parent`; ref undefined = same model.
 function resolveReviewer(ctx, prefs, parent) {
   const r = prefs.reviewer || { mode: 'auto' }
@@ -76,6 +119,8 @@ function resolveReviewer(ctx, prefs, parent) {
   let ref = r.mode === 'fixed' ? r.model : prefs.autoMap?.[parent?.provider] ?? prefs.autoMap?.['*']
   if (parent && ref === keyOf(parent)) return { ref: undefined, why: 'reviewer is the session model' }
   if (!findRef(ctx, ref)) return { ref: undefined, why: `${ref} is not available, using the session model` }
+  const until = loadCooldown()[ref]
+  if (until) return { ref: undefined, why: `${short(ref)} failed recently and is skipped until ${clock(until)}, using the session model`, skipped: ref }
   return { ref, why: r.mode === 'fixed' ? 'chosen with /reviewer' : 'other vendor (auto)' }
 }
 
@@ -284,6 +329,11 @@ export default function (pi) {
       const arg = (args || '').trim()
       let choice
       if (arg === 'auto' || arg === 'same') choice = { kind: arg }
+      else if (arg === 'clear') {
+        try { writeFileSync(COOLDOWN, '{}\n') } catch {}
+        updateStatus(ctx)
+        return ctx.ui.notify('Cleared reviewer cooldowns', 'info')
+      }
       else if (arg === 'status') {
         const r = resolveReviewer(ctx, prefs, ctx.model)
         ctx.ui.notify(`Reviewer: ${r.ref || 'the session model'} (${r.why})`, 'info')
@@ -307,28 +357,42 @@ export default function (pi) {
     const prefs = loadPrefs()
     const agents = new Set(prefs.reviewerAgents || [])
     const targets = [event.input, ...(Array.isArray(event.input.tasks) ? event.input.tasks : []), ...(Array.isArray(event.input.chain) ? event.input.chain : [])]
-    const { ref, why } = resolveReviewer(ctx, prefs, ctx.model)
+    const { ref, why, skipped } = resolveReviewer(ctx, prefs, ctx.model)
+    const parent = ctx.model ? keyOf(ctx.model) : undefined
     for (const t of targets) {
       if (!t || typeof t !== 'object' || !agents.has(t.agent)) continue
       if (t.model && t.model !== 'inherit') continue
-      if (!ref) continue
+      if (!ref) {
+        // Cooldown fallback: the call keeps the session model; record it so the result note can say so.
+        if (skipped) rewritten.set(event.toolCallId, { ref: undefined, skipped, why, parent })
+        continue
+      }
       t.model = prefs.reviewerThinking ? `${ref}:${prefs.reviewerThinking}` : ref
-      rewritten.set(event.toolCallId, { ref, why, parent: ctx.model ? keyOf(ctx.model) : undefined })
+      rewritten.set(event.toolCallId, { ref, why, parent })
     }
     return undefined
   })
 
-  pi.on('tool_result', async (event) => {
+  pi.on('tool_result', async (event, ctx) => {
     const info = rewritten.get(event.toolCallId)
     if (!info) return undefined
     rewritten.delete(event.toolCallId)
     const text = (event.content || []).map((c) => (c.type === 'text' ? c.text : '')).join('\n')
     const failed = event.isError || (FAILURE.test(text) && !/Review verdict:\s*(PASS|FIX|INCOMPLETE)/.test(text))
-    const note = failed
-      ? `\n\n[model-picker] The review ran on ${info.ref} (${info.why}) and did not complete. Run it once more ` +
-        `with model "${info.parent}" (this session's own model; explicit models are left as given) and say in your ` +
-        `final answer that the review was same-model because ${short(info.ref)} was unavailable.`
-      : `\n\n[model-picker] Reviewed by ${info.ref} (${info.why}).`
+    let note
+    if (!info.ref) {
+      note = failed
+        ? `\n\n[model-picker] The same-model review (${info.why}) did not complete either. Report the review as unavailable.`
+        : `\n\n[model-picker] Reviewed by the session model ${short(info.parent)}: ${info.why}. Say in your final ` +
+          `answer that the review was same-model because ${short(info.skipped)} was unavailable.`
+    } else if (failed) {
+      const until = markFailed(info.ref, text)
+      note =
+        `\n\n[model-picker] The review ran on ${info.ref} (${info.why}) and did not complete. Run it once more ` +
+        `with model "inherit" (now the session model ${short(info.parent)}; ${short(info.ref)} is skipped until ` +
+        `${clock(until)}) and say in your final answer that the review was same-model because ${short(info.ref)} was unavailable.`
+      if (ctx) updateStatus(ctx)
+    } else note = `\n\n[model-picker] Reviewed by ${info.ref} (${info.why}).`
     return { content: [...(event.content || []), { type: 'text', text: note }] }
   })
 }
