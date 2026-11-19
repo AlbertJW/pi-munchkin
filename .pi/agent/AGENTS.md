@@ -51,6 +51,15 @@ main-model context. They are unavailable in Pi-web's Chat only mode. Never enabl
 - **Do not switch models mid-phase.** Each switch can cost a full prompt prefill; choose one model
   per phase unless a capability gap forces a change.
 
+## Harness config is in git
+
+`harness-git` (a bare repo at `~/.harness-config.git` with `$HOME` as work tree) tracks pi's settings,
+instructions, agents, extensions, skills and prompts, the `ptr` helpers, and the llama-swap router
+config. Before editing one of those, check `harness-git status`; after a verified change, commit it:
+`harness-git add <file> && harness-git commit -m "<what and why>"`. Use `harness-git diff` and
+`harness-git log -p <file>` to see what changed, and `harness-git restore <file>` to undo. Do not
+create `*.pre-*` backup copies for tracked files. A new config file is untracked until you `add` it.
+
 ## Evidence and reporting
 
 Claims about system state need a command output, file path, or test result behind them. State what
