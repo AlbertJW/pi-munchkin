@@ -5,6 +5,8 @@
 // APPEND_SYSTEM.md "Delegation: orchestrator mode" sets the policy; this extension reminds the
 // model at the moment it slips, by appending a short note to a tool result:
 //   - after every NUDGE_EVERY direct work tool calls since the user's last prompt;
+//   - each time direct tool output since that prompt passes another VOLUME_STEP characters
+//     (catches 'cat everything in two calls', which the call count misses);
 //   - once each time the context crosses another CONTEXT_STEP tokens above CONTEXT_START.
 // Only for orchestrator providers (default: claude-bridge), never inside subagent children.
 // Env overrides: PI_ORCH_PROVIDERS (comma list), PI_ORCH_NUDGE_EVERY, PI_ORCH_CONTEXT_START,
@@ -16,6 +18,8 @@ const PROVIDERS = new Set(
 const NUDGE_EVERY = Number(process.env.PI_ORCH_NUDGE_EVERY || 6)
 const CONTEXT_START = Number(process.env.PI_ORCH_CONTEXT_START || 80_000)
 const CONTEXT_STEP = Number(process.env.PI_ORCH_CONTEXT_STEP || 40_000)
+// Output volume read into the main context since the user's last message (characters, ~4 per token).
+const VOLUME_STEP = Number(process.env.PI_ORCH_VOLUME_STEP || 20_000)
 
 // Tools that are orchestration, not work: they never count.
 const EXEMPT = new Set([
@@ -31,6 +35,21 @@ export function shouldNudgeCalls(count: number, every = NUDGE_EVERY): boolean {
 export function contextBand(tokens: number, start = CONTEXT_START, step = CONTEXT_STEP): number {
   if (!(tokens >= start)) return -1
   return Math.floor((tokens - start) / step)
+}
+
+export function volumeNote(chars: number): string {
+  const k = Math.round(chars / 4000)
+  return (
+    `\n\n[orchestrator] You have pulled ~${k}k tokens of raw tool output into the main context since the user's ` +
+    `last message. Reading many files or long logs is a scout's job: brief a scout (or worker) to read them and ` +
+    `return the distilled points with file:line references, and read only those lines yourself.`
+  )
+}
+
+export function textLength(content: any[]): number {
+  let n = 0
+  for (const part of content || []) if (part && typeof part.text === 'string') n += part.text.length
+  return n
 }
 
 export function callNote(count: number): string {
@@ -61,9 +80,11 @@ function active(ctx: any): boolean {
 export default function (pi: any) {
   let calls = 0
   let band = -1
+  let chars = 0
+  let volBand = 0
 
-  const reset = () => { calls = 0 }
-  pi.on('session_start', () => { calls = 0; band = -1 })
+  const reset = () => { calls = 0; chars = 0; volBand = 0 }
+  pi.on('session_start', () => { reset(); band = -1 })
   pi.on('before_agent_start', (event: any) => {
     if (event?.messageType === 'user') reset()
     return undefined
@@ -74,6 +95,11 @@ export default function (pi: any) {
     calls += 1
     let note = ''
     if (shouldNudgeCalls(calls)) note += callNote(calls)
+    chars += textLength(event.content)
+    if (VOLUME_STEP > 0 && Math.floor(chars / VOLUME_STEP) > volBand) {
+      volBand = Math.floor(chars / VOLUME_STEP)
+      note += volumeNote(chars)
+    }
     let tokens: number | null = null
     try { tokens = ctx.getContextUsage?.()?.tokens ?? null } catch { tokens = null }
     if (tokens != null) {
