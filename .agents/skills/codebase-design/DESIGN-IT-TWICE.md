@@ -1,44 +1,53 @@
 # Design It Twice
 
-When the user wants to explore alternative interfaces for a chosen deepening candidate, use this parallel sub-agent pattern. Based on "Design It Twice" (Ousterhout): your first idea is unlikely to be the best.
+<!-- Written in ASD-STE100 (see ~/.pi/agent/STE_STYLE.md). ste-ok: deepening leverage coupling -->
 
-Uses the vocabulary in [SKILL.md](SKILL.md): **module**, **interface**, **seam**, **adapter**, **leverage**.
+When the user wants to explore alternative interfaces for a selected candidate, use this pattern with parallel subagents.
+It comes from "Design It Twice" (Ousterhout): your first idea is probably not the best idea.
 
-## Process
+This file uses the words in [SKILL.md](SKILL.md): **module**, **interface**, **seam**, **adapter**, **leverage**.
 
-### 1. Frame the problem space
+## Procedure
 
-Before spawning sub-agents, write a user-facing explanation of the problem space for the chosen candidate:
+### 1. Describe the problem space
 
-- The constraints any new interface would need to satisfy
-- The dependencies it would rely on, and which category they fall into (see [DEEPENING.md](DEEPENING.md))
-- A rough illustrative code sketch to ground the constraints, not a proposal, just a way to make the constraints concrete
+Before you start subagents, write an explanation of the problem space of the selected candidate for the user:
 
-Show this to the user, then immediately proceed to Step 2. The user reads and thinks while the sub-agents work in parallel.
+- The constraints that each new interface must satisfy.
+- The dependencies that it will use, and the category of each (see [DEEPENING.md](DEEPENING.md)).
+- A rough code sketch that shows the constraints in a specific form. It is not a proposal. It only makes the constraints clear.
 
-### 2. Spawn sub-agents
+Show this to the user. Then go to step 2 now. The user reads and thinks while the subagents work in parallel.
 
-Spawn 3+ sub-agents in parallel. Each must produce a **radically different** interface for the deepened module.
+### 2. Start subagents
 
-Prompt each sub-agent with a separate technical brief (file paths, coupling details, dependency category from [DEEPENING.md](DEEPENING.md), what sits behind the seam). The brief is independent of the user-facing problem-space explanation in Step 1. Give each agent a different design constraint:
+Start three or more subagents in parallel. Each subagent must make a **very different** interface for the deeper module.
 
-- Agent 1: "Minimize the interface: aim for 1–3 entry points max. Maximise leverage per entry point."
-- Agent 2: "Maximise flexibility: support many use cases and extension."
-- Agent 3: "Optimise for the most common caller: make the default case trivial."
-- Agent 4 (if applicable): "Design around ports & adapters for cross-seam dependencies."
+Give each subagent a separate technical brief.
+Include the file paths, the details of the coupling, the dependency category from [DEEPENING.md](DEEPENING.md), and what is behind the seam.
+The brief does not depend on the explanation for the user in step 1.
+Give each agent a different design constraint:
 
-Include both [SKILL.md](SKILL.md) vocabulary and GLOSSARY.md vocabulary in the brief so each sub-agent names things consistently with the architecture language and the project's domain language.
+- Agent 1: "Make the interface as small as possible: three entry points or fewer. Give as much leverage as possible for each entry point."
+- Agent 2: "Make the interface as flexible as possible: support many use cases and extensions."
+- Agent 3: "Optimize for the most usual caller: make the default case very easy."
+- Agent 4 (if applicable): "Design around ports and adapters for dependencies across the seam."
 
-Each sub-agent outputs:
+Put the words from [SKILL.md](SKILL.md) and from GLOSSARY.md into the brief. Then each subagent uses the same names as the architecture words and the domain words of the project.
 
-1. Interface (types, methods, params, plus invariants, ordering, error modes)
-2. Usage example showing how callers use it
-3. What the implementation hides behind the seam
-4. Dependency strategy and adapters (see [DEEPENING.md](DEEPENING.md))
-5. Trade-offs: where leverage is high, where it's thin
+Each subagent gives this output:
 
-### 3. Present and compare
+1. The interface: types, methods, parameters, and also invariants, sequence rules and error modes.
+2. An example that shows how callers use it.
+3. What the implementation hides behind the seam.
+4. The dependency strategy and the adapters (see [DEEPENING.md](DEEPENING.md)).
+5. The trade-offs: where the leverage is high, and where it is low.
 
-Present designs sequentially so the user can absorb each one, then compare them in prose. Contrast by **depth** (leverage at the interface), **locality** (where change concentrates), and **seam placement**.
+### 3. Show and compare
 
-After comparing, give your own recommendation: which design you think is strongest and why. If elements from different designs would combine well, propose a hybrid. Be opinionated: the user wants a strong read, not a menu.
+1. Show the designs one after the other, so that the user can understand each one.
+2. Then compare them in text. Compare them by **depth** (leverage at the interface), **locality** (where changes collect), and **the location of the seam**.
+3. After the comparison, give your own recommendation: which design you think is the strongest, and why.
+4. If parts from different designs fit well together, propose a hybrid.
+
+Give a clear opinion. The user wants a strong recommendation, not a list of choices.

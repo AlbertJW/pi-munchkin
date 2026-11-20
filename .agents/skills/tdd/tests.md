@@ -1,8 +1,10 @@
 # Good and Bad Tests
 
+<!-- Written in ASD-STE100 (see ~/.pi/agent/STE_STYLE.md). Code examples are not changed. -->
+
 ## Good Tests
 
-**Integration-style**: Test through real interfaces, not mocks of internal parts.
+**Integration style:** test through real interfaces, not through mocks of internal parts.
 
 ```typescript
 // GOOD: Tests observable behavior
@@ -14,17 +16,17 @@ test("user can checkout with valid cart", async () => {
 });
 ```
 
-Characteristics:
+Properties:
 
-- Tests behavior users/callers care about
-- Uses public API only
-- Survives internal refactors
-- Describes WHAT, not HOW
-- One logical assertion per test
+- It tests behavior that is important to users or callers.
+- It uses only the public API.
+- It stays correct after internal refactors.
+- It describes WHAT, not HOW.
+- It has one logical assertion for each test.
 
 ## Bad Tests
 
-**Implementation-detail tests**: Coupled to internal structure.
+**Tests of implementation details:** they depend on the internal structure.
 
 ```typescript
 // BAD: Tests implementation details
@@ -35,14 +37,14 @@ test("checkout calls paymentService.process", async () => {
 });
 ```
 
-Red flags:
+Warning signs:
 
-- Mocking internal collaborators
-- Testing private methods
-- Asserting on call counts/order
-- Test breaks when refactoring without behavior change
-- Test name describes HOW not WHAT
-- Verifying through external means instead of interface
+- The test makes mocks of internal collaborators.
+- The test examines private methods.
+- The test asserts on the number or the sequence of calls.
+- The test fails after a refactor, but the behavior did not change.
+- The test name describes HOW, not WHAT.
+- The test examines the result through external means, not through the interface.
 
 ```typescript
 // BAD: Bypasses interface to verify
@@ -60,7 +62,7 @@ test("createUser makes user retrievable", async () => {
 });
 ```
 
-**Tautological tests**: Expected value restates the implementation, so the test passes by construction.
+**Tautological tests:** the expected value repeats the implementation. Thus, the test always passes.
 
 ```typescript
 // BAD: Expected value is recomputed the way the code computes it

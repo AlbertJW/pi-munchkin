@@ -1,25 +1,27 @@
 # When to Mock
 
-Mock at **system boundaries** only:
+<!-- Written in ASD-STE100 (see ~/.pi/agent/STE_STYLE.md). Code examples are not changed. ste-ok: mocking -->
 
-- External APIs (payment, email, etc.)
-- Databases (sometimes - prefer test DB)
-- Time/randomness
+Make mocks only at **system boundaries**:
+
+- External APIs (payment, email, and similar services)
+- Databases (sometimes; use a test DB if possible)
+- Time and random values
 - File system (sometimes)
 
-Don't mock:
+Do not make mocks of these items:
 
-- Your own classes/modules
+- Your own classes or modules
 - Internal collaborators
-- Anything you control
+- Items that you control
 
-## Designing for Mockability
+## Design for mocks
 
-At system boundaries, design interfaces that are easy to mock:
+At system boundaries, design interfaces that are easy to replace with mocks:
 
 **1. Use dependency injection**
 
-Pass external dependencies in rather than creating them internally:
+Pass external dependencies into the function. Do not create them in the function:
 
 ```typescript
 // Easy to mock
@@ -34,9 +36,9 @@ function processPayment(order) {
 }
 ```
 
-**2. Prefer SDK-style interfaces over generic fetchers**
+**2. Use SDK-style interfaces, not general fetch functions**
 
-Create specific functions for each external operation instead of one generic function with conditional logic:
+Create a specific function for each external operation. Do not use one general function with conditional logic:
 
 ```typescript
 // GOOD: Each function is independently mockable
@@ -52,8 +54,8 @@ const api = {
 };
 ```
 
-The SDK approach means:
-- Each mock returns one specific shape
-- No conditional logic in test setup
-- Easier to see which endpoints a test exercises
-- Type safety per endpoint
+The SDK approach gives these results:
+- Each mock returns one specific shape.
+- There is no conditional logic in the test setup.
+- It is easier to see which endpoints a test uses.
+- Each endpoint has type safety.

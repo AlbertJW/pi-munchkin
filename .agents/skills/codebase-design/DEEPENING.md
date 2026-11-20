@@ -1,37 +1,53 @@
 # Deepening
 
-How to deepen a cluster of shallow modules safely, given its dependencies. Assumes the vocabulary in [SKILL.md](SKILL.md): **module**, **interface**, **seam**, **adapter**.
+<!-- Written in ASD-STE100 (see ~/.pi/agent/STE_STYLE.md). ste-ok: deepening testing -->
+
+How to make a group of shallow modules deeper safely, given its dependencies.
+This file uses the words in [SKILL.md](SKILL.md): **module**, **interface**, **seam**, **adapter**.
 
 ## Dependency categories
 
-When assessing a candidate for deepening, classify its dependencies. The category determines how the deepened module is tested across its seam.
+When you examine a candidate, put each of its dependencies into a category.
+The category sets how you test the deeper module across its seam.
 
 ### 1. In-process
 
-Pure computation, in-memory state, no I/O. Always deepenable: merge the modules and test through the new interface directly. No adapter needed.
+Pure computation, state in memory, no I/O.
+You can always make these deeper: merge the modules and test directly through the new interface. You do not need an adapter.
 
 ### 2. Local-substitutable
 
-Dependencies that have local test stand-ins (PGLite for Postgres, in-memory filesystem). Deepenable if the stand-in exists. The deepened module is tested with the stand-in running in the test suite. The seam is internal; no port at the module's external interface.
+Dependencies that have local test replacements, for example PGLite for Postgres, or a filesystem in memory.
+You can make these deeper if the replacement exists.
+Test the deeper module with the replacement in the test suite.
+The seam is internal. There is no port at the external interface of the module.
 
 ### 3. Remote but owned (Ports & Adapters)
 
-Your own services across a network boundary (microservices, internal APIs). Define a **port** (interface) at the seam. The deep module owns the logic; the transport is injected as an **adapter**. Tests use an in-memory adapter. Production uses an HTTP/gRPC/queue adapter.
+Your own services across a network boundary, for example microservices or internal APIs.
+- Define a **port** (an interface) at the seam.
+- The deep module owns the logic. The transport goes in as an **adapter**.
+- Tests use an adapter in memory. Production uses an HTTP, gRPC or queue adapter.
 
-Recommendation shape: *"Define a port at the seam, implement an HTTP adapter for production and an in-memory adapter for testing, so the logic sits in one deep module even though it's deployed across a network."*
+Shape of the recommendation: *"Define a port at the seam. Implement an HTTP adapter for production and an adapter in memory for tests. Then the logic is in one deep module, also when it is deployed across a network."*
 
 ### 4. True external (Mock)
 
-Third-party services (Stripe, Twilio, etc.) you don't control. The deepened module takes the external dependency as an injected port; tests provide a mock adapter.
+Services from a third party that you do not control, for example Stripe or Twilio.
+The deeper module gets the external dependency as a port that you pass in. Tests give a mock adapter.
 
-## Seam discipline
+## Rules for seams
 
-- **One adapter means a hypothetical seam. Two adapters means a real one.** Don't introduce a port unless at least two adapters are justified (typically production + test). A single-adapter seam is just indirection.
-- **Internal seams vs external seams.** A deep module can have internal seams (private to its implementation, used by its own tests) as well as the external seam at its interface. Don't expose internal seams through the interface just because tests use them.
+- **One adapter means a seam that is only possible. Two adapters mean a real seam.**
+  Do not add a port if you cannot justify two or more adapters (usually production and test). A seam with one adapter only adds indirection.
+- **Internal seams and external seams.**
+  A deep module can have internal seams (private to its implementation, used by its own tests) and also the external seam at its interface.
+  Do not show internal seams through the interface only because tests use them.
 
-## Testing strategy: replace, don't layer
+## Test strategy: replace, do not add layers
 
-- Old unit tests on shallow modules become waste once tests at the deepened module's interface exist; delete them.
-- Write new tests at the deepened module's interface. The **interface is the test surface**.
-- Tests assert on observable outcomes through the interface, not internal state.
-- Tests should survive internal refactors, since they describe behaviour, not implementation. If a test has to change when the implementation changes, it's testing past the interface.
+- When tests exist at the interface of the deeper module, the old unit tests on the shallow modules are waste. Delete them.
+- Write new tests at the interface of the deeper module. The **interface is the test surface**.
+- Tests assert on results that you can observe through the interface, not on internal state.
+- Tests must stay correct after internal refactors, because they describe behavior, not implementation.
+  If a test must change when the implementation changes, it tests behind the interface.
