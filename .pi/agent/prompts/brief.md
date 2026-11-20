@@ -1,17 +1,24 @@
 ---
-description: Turn a task into a short project-grounded brief before substantial work
+description: Change a task into a short brief, based on the project, before substantial work
 ---
 
-Read the applicable AGENTS.md, manifests/lockfiles and relevant existing code. Consult official docs for the installed version where the task depends on an unfamiliar or changing API. Use the existing web tools only when needed.
+<!-- Written in ASD-STE100 (see ~/.pi/agent/STE_STYLE.md). -->
 
-Write a concise brief covering:
-- Outcome and observable acceptance criteria.
-- Scope, constraints and decisions still needed.
-- Existing framework/library names and pinned versions; cite the source, or mark unknown.
-- Relevant documentation or local examples to read.
-- The smallest implementation plan and checks for behavior and required framework use.
+1. Read the applicable AGENTS.md, the manifests and lockfiles, and the related code that exists.
+2. If the task depends on an API that you do not know or that changes, read the official documentation for the installed version.
+3. Use the web tools only if you need them.
 
-Reuse the current stack and existing solutions. Infer routine details; ask only about consequential uncertainty. Do not create files or add dependencies just to prepare the brief. If implementation was requested, continue after the brief unless the user requested approval first.
+Write a short brief that contains these items:
+- The result, and acceptance criteria that a person can observe.
+- The scope, the constraints, and the decisions that are still necessary.
+- The names and pinned versions of the frameworks and libraries that exist. Give the source, or write "unknown".
+- The related documentation or local examples to read.
+- The smallest implementation plan, with checks for behavior and for the necessary use of the framework.
+
+- Use the current stack and the solutions that exist again.
+- Find the usual details yourself. Ask only about uncertainty that has important results.
+- Do not create files or add dependencies only to prepare the brief.
+- If the user asked for the implementation, continue after the brief. If the user asked to approve first, stop after the brief.
 
 Task:
 $@
