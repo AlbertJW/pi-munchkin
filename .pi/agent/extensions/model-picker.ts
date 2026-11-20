@@ -73,7 +73,7 @@ function findRef(ctx, ref) {
 // Reviewers that just failed (quota, rate limit, missing model) are skipped until their reset time, so
 // later reviews fall back to the session model without relying on the agent reading a note. Shared
 // across sessions through a small file; entries expire on their own.
-const COOLDOWN = join(homedir(), '.pi', 'agent', 'model-picker-cooldown.json')
+const COOLDOWN = process.env.PI_MODEL_COOLDOWN || join(homedir(), '.pi', 'agent', 'model-picker-cooldown.json')
 const DEFAULT_COOLDOWN_MS = 30 * 60 * 1000
 
 function loadCooldown() {
@@ -363,6 +363,8 @@ export default function (pi) {
       if (!t || typeof t !== 'object' || !agents.has(t.agent)) continue
       if (t.model && t.model !== 'inherit') continue
       if (!ref) {
+        // Same-model review: pin "inherit" so subagents.defaultModel (the worker default) cannot claim the reviewer.
+        t.model = 'inherit'
         // Cooldown fallback: the call keeps the session model; record it so the result note can say so.
         if (skipped) rewritten.set(event.toolCallId, { ref: undefined, skipped, why, parent })
         continue

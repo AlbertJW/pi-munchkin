@@ -1,7 +1,7 @@
 {
   "lastChangelogVersion": "1.4.0",
-  "defaultProvider": "llama-swap",
-  "defaultModel": "groot-19b-a3b-q4ks-128k",
+  "defaultProvider": "claude-bridge",
+  "defaultModel": "claude-opus-5-5",
   "defaultThinkingLevel": "medium",
   "theme": "dark",
   "skills": [
@@ -115,6 +115,7 @@
       "codex-exec-writer": {
         "disabled": true
       }
-    }
+    },
+    "defaultModel": "openai-codex/gpt-6.2-sol"
   }
 }
