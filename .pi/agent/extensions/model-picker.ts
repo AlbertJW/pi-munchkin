@@ -43,6 +43,12 @@ const DEFAULTS = {
     '*': 'openai-codex/gpt-6.2-sol',
   },
   reviewerAgents: ['quality-reviewer', 'evidence-auditor'],
+  // Plan-limit failover: when a provider's plan runs out, its work moves to the other plan until the reset.
+  failover: {
+    'claude-bridge': 'openai-codex/gpt-6.2-sol',
+    'openai-codex': 'claude-bridge/claude-sonnet-5-5',
+  },
+  failoverAutoContinue: true,
 }
 
 function loadPrefs() {
@@ -88,6 +94,8 @@ function loadCooldown() {
 
 // "resets 14:20:00" or "resets 2:20pm" -> next local occurrence of that time, else 30 minutes from now.
 function resetTime(text) {
+  const mins = /try again in\s*~?\s*(\d+)\s*min/i.exec(text)
+  if (mins) return Date.now() + (Number(mins[1]) + 1) * 60 * 1000
   const m = /resets?\s+(?:at\s+)?(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap]m)?/i.exec(text)
   if (!m) return Date.now() + DEFAULT_COOLDOWN_MS
   let h = Number(m[1]) % 24
@@ -110,6 +118,38 @@ function markFailed(ref, text) {
   return all[ref]
 }
 
+// Plan limits are per provider (one subscription), so any cooled model of a provider cools the provider.
+// Only real usage-limit messages count here; FAILURE above is broader on purpose (it decides reruns).
+const PLAN_LIMIT = /usage limit|quota exceeded|rate limit \((?:five_hour|seven_day|weekly)|hit your .{0,40}limit|limit has been reached/i
+const providerOf = (ref) => String(ref || '').split('/')[0]
+function providerCooling(provider) {
+  let until = 0
+  for (const [ref, t] of Object.entries(loadCooldown())) if (providerOf(ref) === provider && t > until) until = t
+  return until || undefined
+}
+// Which plan an error text belongs to, when the text says so.
+function limitProvider(text) {
+  if (!PLAN_LIMIT.test(text)) return undefined
+  if (/ChatGPT|Codex|openai/i.test(text)) return 'openai-codex'
+  if (/Claude|Anthropic/i.test(text)) return 'claude-bridge'
+  return undefined
+}
+function subagentDefault() {
+  try {
+    return JSON.parse(readFileSync(join(homedir(), '.pi', 'agent', 'settings.json'), 'utf8')).subagents?.defaultModel
+  } catch {
+    return undefined
+  }
+}
+// A model on a plan that has run out -> the failover model, if that plan is not out too.
+function failoverFor(ctx, prefs, ref) {
+  const p = providerOf(ref)
+  const until = providerCooling(p)
+  const alt = prefs.failover?.[p]
+  if (!until || !alt || providerCooling(providerOf(alt)) || !findRef(ctx, alt)) return undefined
+  return { alt, until }
+}
+
 const clock = (ms) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
 // Returns { ref, why } for the reviewer of a session running `parent`; ref undefined = same model.
@@ -119,17 +159,22 @@ function resolveReviewer(ctx, prefs, parent) {
   let ref = r.mode === 'fixed' ? r.model : prefs.autoMap?.[parent?.provider] ?? prefs.autoMap?.['*']
   if (parent && ref === keyOf(parent)) return { ref: undefined, why: 'reviewer is the session model' }
   if (!findRef(ctx, ref)) return { ref: undefined, why: `${ref} is not available, using the session model` }
-  const until = loadCooldown()[ref]
+  const until = loadCooldown()[ref] || providerCooling(providerOf(ref))
   if (until) return { ref: undefined, why: `${short(ref)} failed recently and is skipped until ${clock(until)}, using the session model`, skipped: ref }
   return { ref, why: r.mode === 'fixed' ? 'chosen with /reviewer' : 'other vendor (auto)' }
 }
 
 function statusText(ctx, prefs) {
+  const out = Object.entries({ 'claude-bridge': 'Claude', 'openai-codex': 'Codex' })
+    .map(([p, name]) => [name, providerCooling(p)])
+    .filter(([, u]) => u)
+    .map(([name, u]) => ` · ${name} plan out till ${clock(u)}`)
+    .join('')
   const r = prefs.reviewer || { mode: 'auto' }
-  if (r.mode === 'same') return 'review: same model'
+  if (r.mode === 'same') return 'review: same model' + out
   const { ref } = resolveReviewer(ctx, prefs, ctx.model)
   const label = ref ? short(ref) : 'same model'
-  return r.mode === 'auto' ? `review: ${label} (auto)` : `review: ${label}`
+  return (r.mode === 'auto' ? `review: ${label} (auto)` : `review: ${label}`) + out
 }
 
 // The picker. mode "model" switches the session model; mode "reviewer" returns a reviewer choice.
@@ -300,6 +345,7 @@ async function pick(ctx, mode, initial) {
 
 export default function (pi) {
   const rewritten = new Map()
+  const routed = new Map()
 
   const updateStatus = (ctx) => {
     try {
@@ -360,7 +406,17 @@ export default function (pi) {
     const { ref, why, skipped } = resolveReviewer(ctx, prefs, ctx.model)
     const parent = ctx.model ? keyOf(ctx.model) : undefined
     for (const t of targets) {
-      if (!t || typeof t !== 'object' || !agents.has(t.agent)) continue
+      if (!t || typeof t !== 'object') continue
+      if (!agents.has(t.agent)) {
+        // Worker subagents: move off a plan that has run out.
+        const [base, thinking] = String(t.model && t.model !== 'inherit' ? t.model : t.model === 'inherit' ? (parent || '') : subagentDefault() || parent || '').split(':')
+        const f = base && failoverFor(ctx, prefs, base)
+        if (f) {
+          t.model = thinking ? `${f.alt}:${thinking}` : f.alt
+          routed.set(event.toolCallId, `${t.agent} moved from ${short(base)} to ${short(f.alt)}: ${providerOf(base)} plan is out until ${clock(f.until)}`)
+        }
+        continue
+      }
       if (t.model && t.model !== 'inherit') continue
       if (!ref) {
         // Same-model review: pin "inherit" so subagents.defaultModel (the worker default) cannot claim the reviewer.
@@ -371,6 +427,59 @@ export default function (pi) {
       }
       t.model = prefs.reviewerThinking ? `${ref}:${prefs.reviewerThinking}` : ref
       rewritten.set(event.toolCallId, { ref, why, parent })
+    }
+    return undefined
+  })
+
+  // Record plan limits seen in any subagent result, so later calls avoid that plan.
+  pi.on('tool_result', async (event) => {
+    if (event.toolName !== 'subagent') return undefined
+    const text = (event.content || []).map((c) => (c.type === 'text' ? c.text : '')).join('\n')
+    const p = limitProvider(text)
+    if (p && !providerCooling(p)) markFailed(`${p}/*`, text)
+    const note = routed.get(event.toolCallId)
+    routed.delete(event.toolCallId)
+    if (!note || rewritten.has(event.toolCallId)) return undefined
+    return { content: [...(event.content || []), { type: 'text', text: `\n\n[model-picker] ${note}.` }] }
+  })
+
+  // Main session: when the session's plan runs out, switch to the failover model, continue, and switch back
+  // at the first prompt after the reset.
+  let returnTo = undefined
+  pi.on('agent_end', async (event, ctx) => {
+    const last = [...(event.messages || [])].reverse().find((m) => m.role === 'assistant')
+    if (!last || last.stopReason !== 'error' || !ctx.model) return undefined
+    const text = String(last.errorMessage || '')
+    if (!PLAN_LIMIT.test(text)) return undefined
+    const from = keyOf(ctx.model)
+    markFailed(from, text)
+    const prefs = loadPrefs()
+    const f = failoverFor(ctx, prefs, from)
+    if (!f) {
+      ctx.ui.notify(`${short(from)} hit its plan limit and no failover model is free`, 'warning')
+      return undefined
+    }
+    const ok = await pi.setModel(findRef(ctx, f.alt))
+    if (!ok) return undefined
+    if (!returnTo) returnTo = { ref: from, until: f.until }
+    ctx.ui.notify(`${short(from)} hit its plan limit; switched to ${short(f.alt)} until ${clock(f.until)}`, 'warning')
+    updateStatus(ctx)
+    if (prefs.failoverAutoContinue) {
+      pi.sendUserMessage(
+        `[model-picker] ${short(from)} hit its plan limit (until ${clock(f.until)}), so this session is now on ` +
+          `${short(f.alt)}. Continue the task from where it stopped; do not redo finished steps.`,
+        { deliverAs: 'followUp' },
+      )
+    }
+    return undefined
+  })
+  pi.on('input', async (event, ctx) => {
+    if (!returnTo || Date.now() < returnTo.until || providerCooling(providerOf(returnTo.ref))) return undefined
+    const back = findRef(ctx, returnTo.ref)
+    returnTo = undefined
+    if (back && (await pi.setModel(back))) {
+      ctx.ui.notify(`Plan reset: back on ${back.id}`, 'info')
+      updateStatus(ctx)
     }
     return undefined
   })
