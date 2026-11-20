@@ -1,22 +1,38 @@
 ---
 name: run-experiment
-description: Benchmark, compare alternatives, feasibility spike, hypothesis test. Run a bounded controlled experiment; indefinite-loop owns continuous optimization.
+description: Benchmark, comparison of alternatives, feasibility spike, test of a hypothesis. Run a limited and controlled experiment. For continuous optimization, use indefinite-loop.
 metadata:
   category: activated
 ---
 
+<!-- Written in ASD-STE100 (see ~/.pi/agent/STE_STYLE.md). -->
+
 # Run an experiment
 
-Answer a specific question with observations. A negative or inconclusive result is a valid outcome.
+Answer a specific question with observations. A negative result or a result that does not decide is a valid result.
 
-For ongoing work, read and update [scratch records](../../passive/scratch-space/SKILL.md) in `agents/scratch/`: hypotheses, reproduction details, results including failures, and verdicts.
+For work that continues, read and update the [scratch records](../../passive/scratch-space/SKILL.md) in `agents/scratch/`.
+They contain hypotheses, the details to do the experiment again, results (also failures), and verdicts.
 
-1. Define the question, alternatives, relevant metric or observable outcome, and decision criterion before collecting results. Set a bounded scope; reject post-hoc success thresholds.
-2. Establish the baseline and record consequential inputs, configuration, source/artifact identity, and environment. Separate exploratory tuning from held-out evaluation to control selection bias.
-3. Run comparable trials. Control unrelated changes, warmup, execution order, and competing load as relevant. Preserve raw outcomes, including failures; repeat enough to characterize measurement variance.
-4. Compare the target outcome alongside correctness and resource tradeoffs. Distinguish a component measurement from end-to-end behavior, and correlation from causal attribution.
-5. Deliver the result, reproduction details, uncertainty, and resulting decision. Keep an experiment separate from production adoption unless adoption was requested.
+1. Before you collect results, define these items:
+   - the question and the alternatives;
+   - the related metric or the result that you can observe;
+   - the criterion for the decision.
+   Set a limited scope. Do not set a threshold for success after you see the results.
+2. Measure the baseline. Record the important inputs, the configuration, the identity of the source or artifact, and the environment.
+   Keep the exploratory adjustment of settings separate from the evaluation. Do the evaluation on data that you did not use for the adjustment. This controls selection bias.
+3. Run trials that you can compare.
+   - Control changes that are not related, warmup, the sequence of runs, and other load, if they apply.
+   - Keep the raw results, also the failures.
+   - Repeat the trials enough times to know the variance of the measurement.
+4. Compare the target result, and also the correctness and the trade-offs in resources.
+   - Keep the measurement of one component separate from the behavior of the full system.
+   - Keep correlation separate from a proven cause.
+5. Give the result, the details to do the experiment again, the uncertainty, and the decision that follows.
+   Keep the experiment separate from the use in production, if the user did not ask for that use.
 
-If conditions cannot be made comparable, report the comparison as uncontrolled. Do not cherry-pick runs or substitute a proxy metric without explaining its limits.
+- If you cannot make the conditions comparable, report that the comparison is not controlled.
+- Do not select only the runs that you like. Do not use a proxy metric in place of the real metric without an explanation of its limits.
 
-Illustrative verdict: “The candidate used less memory on the same workload, but latency varied more than the observed difference. Memory reduction is supported; a speed improvement is not established.”
+Example of a verdict:
+"The candidate used less memory on the same workload. But the latency changed more than the difference that we saw. The data supports the memory reduction. It does not prove a speed improvement."

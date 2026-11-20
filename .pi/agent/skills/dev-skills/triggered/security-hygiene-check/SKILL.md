@@ -1,19 +1,63 @@
 ---
 name: security-hygiene-check
-description: Pre-commit privacy, PID/PII, credentials, secrets, confidential data. Triggers immediately before every project commit, including amendments, merge commits, and commits carrying skill refinements, after final edits and staging, even when committing or pushing is already authorized, independent of self-improvement enablement. Inspect for leaks; apply the project's recorded disclosure policy and pause on uncovered findings.
+description: Privacy, PID/PII, credentials, secrets and confidential data before a commit. Use directly before each project commit, also amendments, merge commits, and commits that contain skill refinements. Use it after the final edits and staging, also if the user already gave permission to commit or push, and also if self-improvement is not enabled. Examine the candidate for leaks. Apply the disclosure policy of the project, and stop on findings that the policy does not cover.
 metadata:
   category: triggered
 ---
 
+<!-- Written in ASD-STE100 (see ~/.pi/agent/STE_STYLE.md). ste-ok: finding findings missing staging working identifying -->
+
 # Security hygiene check
 
-**Event:** immediately before creating a project commit, including amendments and merge commits. Check after final edits and staging, including skill refinements. This gate is independent of self-improvement enablement and applies even when committing or pushing is already authorized.
+**Event:** directly before you create a project commit. This includes amendments and merge commits.
+- Do the check after the final edits and the staging, also for skill refinements.
+- This gate does not depend on the setting for self-improvement.
+- It applies also if the user already gave permission to commit or push.
 
-1. **Read the disclosure policy.** Maintain `agents/scratch/security-policy.md` (or the configured project scratch equivalent) as a Git-versioned natural-language allowlist: what information may be disclosed, for what purpose, and under which conditions. Describe semantic permissions, not exempt files, paths, globs, or scanner rules; every file remains inspectable. Record the user's approved scope and rationale without sensitive values. Existing occurrence is not consent. A missing policy grants no exceptions; conflicting or ambiguous permissions require clarification.
-2. **Inspect the candidate.** Review the exact proposed tree and commit metadata, not just the working-tree diff. Search for personal identifying data (PID/PII), private project associations, local user paths, credentials, tokens, private keys, authenticated URLs, and confidential content. Include tracked scratch, generated artifacts, and newly added files; `.gitignore` does not protect tracked content. Use available local secret scanning plus contextual review; do not upload content to an external scanner. Distinguish intentional public attribution and clearly synthetic examples from plausible leaks. State inaccessible or unscanned coverage rather than claiming it clean.
-3. **Pause on uncovered findings.** Apply recorded permissions only when the finding and its context clearly satisfy them; do not ask again for covered disclosures. For uncovered findings, report locations, data categories, and exposure scope without reproducing sensitive values. Ask: “These items may disclose personal or sensitive information. Would you like them removed or redacted, excluded from the commit, or retained as intentional?” Explain that this skill requires a decision before committing. Wait for an explicit disposition covering each finding; silence and earlier blanket commit/push authorization are not approval. Do not silently delete, unstage, or retain flagged content. If sensitive material is already committed, identify that exposure separately; removal from the new tree does not erase history, and rotation or history rewriting requires separate authorization.
-4. **Resolve and recheck.** Apply the user's selected disposition. Record reusable disclosure permissions in the policy at the scope the user approved; distinguish one-time exceptions from standing permissions and never broaden them by inference. Verify the final candidate before allowing the authorized commit. Recheck if its contents or metadata change; one-time approval covers only the reviewed findings; standing policy applies only within its recorded conditions. Preserve unrelated work. Record only sanitized decisions and unresolved coverage in existing scratch notes when useful; never persist secret values. An incomplete check remains unresolved, not a pass.
+1. **Read the disclosure policy.**
+   - Keep `agents/scratch/security-policy.md` (or the scratch file that the project configured for this) as an allowlist in natural language, versioned in Git.
+   - The allowlist says which information you can disclose, for which purpose, and under which conditions.
+   - Describe each permission by its purpose. Do not list files, paths, globs or scanner rules that are exempt. You must be able to examine each file.
+   - Record the scope that the user approved and the reason. Do not record the sensitive values.
+   - If data already exists in the project, this is not consent.
+   - If there is no policy, there are no exceptions. If permissions do not agree or are not clear, ask the user.
+2. **Examine the candidate.**
+   - Examine the exact proposed tree and the commit metadata, not only the diff of the working tree.
+   - Search for these items:
+     - personal identifying data (PID/PII);
+     - private associations with projects;
+     - local user paths;
+     - credentials, tokens and private keys;
+     - URLs that contain authentication;
+     - confidential content.
+   - Include the tracked scratch files, generated artifacts, and new files. `.gitignore` does not protect content that Git already tracks.
+   - Use the local secret scanners that are available, and also a review of the context. Do not send content to an external scanner.
+   - Keep these items separate from possible leaks: public attribution that is intentional, and examples that are clearly not real.
+   - If you could not open or scan some parts, say so. Do not say that they are clean.
+3. **Stop on findings that the policy does not cover.**
+   - Apply a recorded permission only if the finding and its context clearly agree with it. Do not ask again for disclosures that the policy covers.
+   - For findings that the policy does not cover, report the locations, the type of data and the extent of the exposure. Do not show the sensitive values.
+   - Ask: "These items can disclose personal or sensitive information. Do you want to remove or redact them, exclude them from the commit, or keep them intentionally?"
+   - Tell the user that this skill needs a decision before the commit.
+   - Wait for an explicit disposition for each finding. Silence is not approval. An earlier general permission to commit or push is not approval.
+   - Do not delete, unstage or keep marked content without a report.
+   - If sensitive material is already in a commit, report this exposure separately. A removal from the new tree does not remove it from the history. Rotation or a change of the history needs a separate permission.
+4. **Correct and examine again.**
+   - Apply the disposition that the user selected.
+   - Record permissions that you can use again in the policy, in the scope that the user approved.
+   - Keep exceptions for one time separate from permanent permissions. Do not make a permission larger by inference.
+   - Examine the final candidate before you let the permitted commit occur.
+   - If its content or metadata change, examine it again.
+   - An approval for one time covers only the findings that you reviewed. A permanent policy applies only in its recorded conditions.
+   - Keep work that is not related.
+   - If it is useful, record only clean decisions and the parts that you could not examine in the scratch notes that exist. Do not keep secret values.
+   - A check that is not complete is still open. It is not a pass.
 
-**Host wiring:** applicable `AGENTS.md` must require this check before every project commit, apply the project disclosure policy, and link this skill. Installation must carry that instruction to the chosen scope. This is an agent-followed gate, not an installed Git hook; commits made outside a compliant agent are not intercepted.
+**Host connection:**
+- The applicable `AGENTS.md` must make this check necessary before each project commit, apply the disclosure policy of the project, and give a link to this skill.
+- The installation must put that instruction into the selected scope.
+- This is a gate that the agent follows. It is not an installed Git hook. It does not stop commits that are made outside an agent that obeys it.
 
-Illustrative standing permission: “Public contributor names and their chosen commit attribution emails may appear in Git metadata; this does not permit contact details in logs or datasets.” Record this only if approved for the project.
+Example of a permanent permission:
+"Public names of contributors and the email addresses that they selected for commit attribution can be in the Git metadata. This does not permit contact details in logs or datasets."
+Record this only if the user approved it for the project.
