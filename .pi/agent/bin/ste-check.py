@@ -61,7 +61,7 @@ def sentences(line):
     cells = [c for c in line.split('|')] if line.count('|') >= 2 else [line]
     out = []
     for cell in cells:
-        for s in re.split(r'(?<=[.!?:;])\s+(?=[A-Z0-9*"(])', cell):
+        for s in re.split(r'(?<=[.!?:;])\s+(?=[A-Z0-9*"(])|\s+→\s+', cell):
             if s.strip():
                 out.append(s.strip())
     return out

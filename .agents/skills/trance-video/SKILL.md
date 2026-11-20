@@ -1,50 +1,79 @@
 ---
 name: trance-video
-description: Layer the 110 Hz hypnotic trance bed (Air 3S-tuned) under a video's audio and save a new "trance110" copy. Use when the user asks to add the trance/hypnotic track, soundscape or bed to a video, PMV or scene, or to batch more videos.
+description: Put the 110 Hz hypnotic trance bed (tuned for Air 3S) under the audio of a video, and save a new "trance110" copy. Use when the user asks to add the trance or hypnotic track, soundscape or bed to a video, PMV or scene, or to do more videos as a batch.
 ---
 
-The pipeline is `~/Music/air3s-soundscape/tools/trancevid.py`. It owns every measurement, level choice and check, so your job is to run it, read its report, and act on the **gates**. The design rationale, profiles, gate thresholds and approved reference mixes are in `~/Music/air3s-soundscape/README.md`; read it when a gate fails or the user wants the sound changed.
+<!-- Written in ASD-STE100 (see ~/.pi/agent/STE_STYLE.md). -->
 
-Run everything with `python3 -I` from `~/Music/air3s-soundscape/tools`.
+The pipeline is `~/Music/air3s-soundscape/tools/trancevid.py`.
+It does all measurements, level decisions and checks. Your task is to run it, read its report, and act on the **gates**.
+The reasons for the design, the profiles, the gate thresholds and the approved reference mixes are in `~/Music/air3s-soundscape/README.md`. Read it when a gate fails or when the user wants a different sound.
 
-## 1. Resolve the videos
+Run all commands with `python3 -I` from `~/Music/air3s-soundscape/tools`.
 
-Find each file the user named. Videos live under `~/Videos/3D/` (`scenes/` and `PMV-edits/`); match names with `find -iname`. Skip any file whose name already ends in `trance110`.
-**Done when** every requested video maps to one existing path, and you've asked the user about any ambiguous match.
+## 1. Find the videos
+
+- Find each file that the user named.
+- The videos are under `~/Videos/3D/` (`scenes/` and `PMV-edits/`). Find names with `find -iname`.
+- Skip each file whose name already ends with `trance110`.
+
+**Done when:** each requested video has one path that exists, and you asked the user about each match that is not clear.
 
 ## 2. Analyze
 
-`trancevid.py analyze VIDEO` prints a JSON report: the original loudness, spectrum, tempo/key estimates, the detected **profile** (`scene` = quiet, dynamic dialog; `pmv` = loud, brickwalled music), and the settings `render` will use.
-Check the profile against what the audio actually is. Voice-led material that should stay on top is `scene`; music-led material is `pmv`. Pass `--profile` to `render` when the detection is wrong for what the user wants on top.
-**Done when** you can state each video's profile and why it fits.
+`trancevid.py analyze VIDEO` writes a JSON report. It contains these items:
+- the original loudness, the spectrum, and estimates of the tempo and key;
+- the detected **profile**: `scene` (quiet, dynamic dialog) or `pmv` (loud music with a brick-wall limit);
+- the settings that `render` will use.
+
+Compare the profile with the real audio:
+- Material where the voice is important and must stay on top is `scene`.
+- Material where the music is important is `pmv`.
+- If the detection does not agree with what the user wants on top, pass `--profile` to `render`.
+
+**Done when:** you can state the profile of each video and why it is correct.
 
 ## 3. Render
 
-`trancevid.py render VIDEO [--profile P]` writes `<name> trance110.mp4` (or `<name>_trance110.mp4` for names without spaces) next to the source, plus `reports/<name>.json`. It refuses to overwrite existing outputs; pass `--force` only when the user asked for a redo.
-Budget about 0.35 min of wall time and 0.27 GB of memory per minute of audio, doubled for commands that run in the background (they're niced). Run renders in the foreground with a long timeout, one video at a time, and check free memory before anything over about 45 min.
-**Done when** each render has exited: code 0 means all gates passed, code 2 means at least one failed (the report says which).
+`trancevid.py render VIDEO [--profile P]` writes `<name> trance110.mp4` next to the source. For names without spaces, it writes `<name>_trance110.mp4`. It also writes `reports/<name>.json`.
+- It does not overwrite outputs that exist. Pass `--force` only if the user asked to do it again.
+- For each minute of audio, it needs about 0.35 min of real time and 0.27 GB of memory. For commands in the background, double these values, because they run with a low priority (`nice`).
+- Run renders in the foreground with a long timeout, one video at a time.
+- Before a video of more than about 45 min, examine the free memory.
+
+**Done when:** each render stopped. Code 0 means that all gates passed. Code 2 means that one or more gates failed. The report shows which gates.
 
 ## 4. Act on the gates
 
-Every gate in the report's `gates` must be `true`. Fix a failing gate by adjusting overrides and re-rendering with `--force`:
+Each gate in the `gates` section of the report must be `true`.
+To correct a gate that failed, change the overrides and render again with `--force`:
 
-| Failing gate | Fix |
+| Gate that failed | Correction |
 |---|---|
-| `balance` | First check `params.shortfall_db`: a peak-limited video already has the whole bed lowered by its shortfall. Then read `balance_passes`. If the bed is too loud (gap below target), lower `--bed-high`; if it's too quiet, raise it. If the gap won't move in a scene, the low band dominates: lower `--bed-low` by 1–2 dB, keeping it at or above −3 so the throb stays felt |
-| `pmv_mids` | Lower `--bed-high` by the overshoot plus 1 dB |
-| `bed_low_peak` | Lower `--bed-low` by the overshoot |
-| `final_true_peak`, `mix_sample_peak` | Lower `--video-gain` by the overshoot plus 0.5 dB |
-| `sync`, `video_untouched` | Stop and report. These mean an ffmpeg or source problem, not a mix choice |
+| `balance` | First, examine `params.shortfall_db`: in a video with a peak limit, the full bed is already lower by its shortfall. Then read `balance_passes`. If the bed is too loud (the gap is below the target), decrease `--bed-high`. If the bed is too quiet, increase it. If the gap does not change in a scene, the low band is too strong: decrease `--bed-low` by 1–2 dB. Keep it at −3 or higher, so that the throb stays strong enough to feel |
+| `pmv_mids` | Decrease `--bed-high` by the overshoot plus 1 dB |
+| `bed_low_peak` | Decrease `--bed-low` by the overshoot |
+| `final_true_peak`, `mix_sample_peak` | Decrease `--video-gain` by the overshoot plus 0.5 dB |
+| `sync`, `video_untouched` | Stop and report. These show a problem with ffmpeg or with the source, not a mix decision |
 
-**Done when** every requested video has an output whose report shows `all_gates_pass: true`, or a gate you've explained to the user as one you couldn't fix.
+**Done when:** each requested video has an output whose report shows `all_gates_pass: true`. Or you explained to the user a gate that you could not correct.
 
 ## 5. Report
 
-Give the user, for each video: the output path, the profile, the final loudness and true peak (`checks.final_loudness`), how far the bed sits under the video (`balance`), and anything the report shows that affects listening:
-- The output volume differs from the original. Quiet scenes come out louder and PMVs quieter. A non-zero `shortfall_db` means the whole file is that much quieter than the profile target; turning it up by that amount restores the felt throb.
-- In heavy-bass PMVs, the music's own low end masks the felt 110 Hz throb.
-- Overrides you used and why.
+For each video, give the user these items:
+- the output path;
+- the profile;
+- the final loudness and true peak (`checks.final_loudness`);
+- how far the bed is below the video (`balance`);
+- items in the report that have an effect on the sound:
+  - The output volume is different from the original. Quiet scenes become louder, and PMVs become quieter.
+  - A `shortfall_db` that is not zero means that the full file is that much quieter than the target of the profile. If the user increases the volume by that value, the throb is felt again.
+  - In PMVs with heavy bass, the low frequencies of the music hide the 110 Hz throb.
+- the overrides that you used, and why.
 
-## Inspecting by ear (optional)
+## Examination by ear (optional)
 
-`--keep-work` leaves the processed video audio (`v.wav`), the bed alone (`b.wav`) and the full mix (`mix.wav`) in `~/.cache/trancevid/<hash>/`. If `audacity` MCP tools are available, Audacity (3.7.8 Flatpak) must be running. Import these files there for the user to audition or edit; for a final output, render again with the chosen overrides rather than exporting from Audacity, so the gates still run.
+`--keep-work` keeps three files in `~/.cache/trancevid/<hash>/`: the processed video audio (`v.wav`), the bed only (`b.wav`), and the full mix (`mix.wav`).
+- To use the `audacity` MCP tools, Audacity (3.7.8 Flatpak) must run.
+- Import these files there, so that the user can listen to them or edit them.
+- For a final output, render again with the selected overrides. Do not export from Audacity, because then the gates do not run.

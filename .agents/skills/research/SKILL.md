@@ -1,12 +1,16 @@
 ---
 name: research
-description: Investigate a question against high-trust primary sources and capture the findings as a Markdown file in the repo. Use when the user wants a topic researched, docs or API facts gathered, or reading legwork delegated to a background agent.
+description: Research a question in primary sources with high trust, and write the findings to a Markdown file in the repo. Use when the user wants research on a topic, wants facts from docs or APIs, or wants a background agent to do the reading.
 ---
 
-Spin up a **background agent** to do the research, so you keep working while it reads.
+<!-- Written in ASD-STE100 (see ~/.pi/agent/STE_STYLE.md). ste-ok: findings reading -->
 
-Its job:
+Start a **background agent** to do the research. Then you can continue your work while it reads.
 
-1. Investigate the question against **primary sources** (official docs, source code, specs, first-party APIs), not a secondary write-up of them. Follow every claim back to the source that owns it.
-2. Write the findings to a single Markdown file, citing each claim's source.
-3. Save it where the repo already keeps such notes; match the existing convention, and if there is none, put it somewhere sensible and say where.
+Its task:
+
+1. Research the question in **primary sources**: official docs, source code, specs and first-party APIs. Do not use a secondary text about them.
+   Follow each claim back to the source that owns it.
+2. Write the findings to one Markdown file. Give the source for each claim.
+3. Save the file where the repo already keeps such notes. Use the convention that exists.
+   If there is no convention, select a sensible location and tell the user where it is.
