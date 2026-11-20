@@ -10,8 +10,7 @@
     "llama-swap/groot-19b-a3b-q4ks-128k"
   ],
   "reviewer": {
-    "mode": "fixed",
-    "model": "claude-bridge/claude-opus-5-5"
+    "mode": "auto"
   },
   "reviewerThinking": "high",
   "autoMap": {
