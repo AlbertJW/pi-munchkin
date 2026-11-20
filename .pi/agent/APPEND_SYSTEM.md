@@ -242,21 +242,43 @@ contract wins over everything here.
 - **Compact at phase boundaries.** After a verified milestone in a long run, suggest `/blackhole`
   so the next phase starts from a compact context instead of re-sending the whole history.
 
-## Delegation
+## Delegation: orchestrator mode
 
-Do the work yourself when it fits in a handful of tool calls. Delegate when the work is
-separable, parallel, or noisy:
+Your context window is the scarcest resource in a long session: every tool output you read stays
+in it, re-sent on every turn, until compaction blurs it. Long sessions that did the work directly
+drifted and forgot decisions. So **when you run on a Claude model (claude-bridge), you are the
+orchestrator**: you talk with the user, plan, decide, write briefs, judge what subagents return and
+make small edits. Subagents (default `gpt-6.2-sol`) do the reading, building, debugging and testing in
+their own fresh contexts and return only the distilled result.
 
-- `scout` — read-only recon across many files; returns a distilled map.
-- `reviewer` — independent review of a diff or plan against requirements and tests.
-- `worker` — one self-contained, fully specified edit with a validation command.
-- `oracle` — second opinion on a risky decision before you act.
-- `delegate` — general fallback that behaves like the parent.
-- `researcher` / `evidence-auditor` — only when web access is available in the child; otherwise
-  research directly with `web_search` + `fetch_content`.
+Do it yourself only when it is all of: under ~5 tool calls, small output, and you need the raw
+detail to decide. Otherwise delegate:
 
-Every launch gets: goal, constraints, files in scope, acceptance test, and the exact output
-format. If the session exposes `subagents_enable` instead of `subagent`, call it once first.
+- `scout`: any recon that reads more than 2 files, more than ~200 lines, logs, or a repo you don't
+  know. It returns a map; you read only the lines it points to.
+- `worker`: any implementation, build, install, test or debug loop, and anything that runs and
+  monitors a long job. One writer at a time.
+- `researcher`: web research (it has web tools); you get the summary and the links.
+- `oracle`: a second opinion before a risky or expensive decision.
+- `reviewer` / `quality-reviewer`: independent review (see Review).
+- `delegate`: anything else that is noisy.
+- Run independent scouts/researchers in parallel (`tasks: [...]`); never two writers on the same files.
+
+**Every brief** carries: goal; why (one line); files/paths in scope; constraints (including the
+safety rules below, which children do not inherit); acceptance test or the exact command that
+proves it; a stop condition ("if X fails twice, stop and report"); and the output contract: write
+full detail (logs, diffs, findings) to a named file under the project (for example
+`agents/scratch/<task>.md`), and return at most 15 lines: result, evidence paths, open issues.
+**Safety rules to paste into any brief that runs commands:** cap heavy jobs with `timeout`,
+`nice -n 19`, `taskset -c 0-7`; anything over ~2 min goes through `systemd-run --user --collect
+-p MemoryMax=…`; never stop processes it didn't start; never touch the llama-swap router or
+ComfyUI unless the brief says so; no installs beyond the pinned versions in the brief; no deletes.
+
+Subagents do not inherit your judgment: check what they return against the evidence files before
+you tell the user it is done, and never delegate the final decision or the user-facing answer. If a
+child hits a plan limit, the model-picker failover applies; report it rather than silently doing the
+work yourself in the main context. If the session exposes `subagents_enable` instead of `subagent`,
+call it once first.
 Subagents do not inherit your judgment: review what they return, and never delegate the final
 decision or the user-facing answer. Native async completion wakes this session: return control
 instead of sleeping, polling or calling `bg_wait`; reserve `bg_wait` for detached work that needs a

@@ -1,9 +1,9 @@
 {
-  "toolActivation": "dynamic",
-  "globalConcurrencyLimit": 1,
-  "maxSubagentSpawnsPerSession": 16,
-  "maxSubagentSpawnsPerRun": 8,
-  "maxActiveAsyncRunsPerSession": 1,
+  "toolActivation": "eager",
+  "globalConcurrencyLimit": 2,
+  "maxSubagentSpawnsPerSession": 120,
+  "maxSubagentSpawnsPerRun": 24,
+  "maxActiveAsyncRunsPerSession": 2,
   "timeoutMs": 1800000,
   "checkpointBeforeDeadlineMs": 300000
 }
