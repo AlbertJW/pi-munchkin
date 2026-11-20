@@ -1,18 +1,23 @@
 ---
 name: gaussian-lab
-description: Drive the local procedural Gaussian-splat scene lab in ~/gaussian-agent-lab — start the viewer, generate or edit a version-2 scene, render it, and prove the result with the acceptance gates. Use when a task involves that project, its windmill acceptance run, splat scene generation/editing, or its frame/motion/roundtrip gates.
+description: Operate the local procedural Gaussian-splat scene lab in ~/gaussian-agent-lab. Start the viewer, make or edit a version-2 scene, render it, and prove the result with the acceptance gates. Use when a task is about that project, its windmill acceptance run, the generation or edit of splat scenes, or its frame, motion or roundtrip gates.
 ---
+
+<!-- Written in ASD-STE100 (see ~/.pi/agent/STE_STYLE.md). ste-ok: framing ; ste-ok: missing -->
 
 # Gaussian lab loop
 
-Project: `~/gaussian-agent-lab`. Procedural Gaussian splats, a version-2 editable scene format, a local
-LLM agent that writes scenes over a tool bridge, and deterministic acceptance gates. No training, no
-diffusion, no package installs.
+Project: `~/gaussian-agent-lab`. It contains these parts:
+- procedural Gaussian splats;
+- a version-2 scene format that you can edit;
+- a local LLM agent that writes scenes through a tool bridge;
+- deterministic acceptance gates.
 
-Two distinct things live here. Keep them separate in your head and in your reports:
+The project does not train models, does not use diffusion, and does not install packages.
 
-- **the renderer/viewer** — `index.html` + `src/resident.mjs`, driven in a browser
-- **the agent + gates** — `agent/` (bridge, driver, acceptance), `benchmarks/` (evidence), `tests/`
+The project has two different parts. Keep them separate in your work and in your reports:
+- **The renderer and viewer:** `index.html` and `src/resident.mjs`, operated in a browser.
+- **The agent and gates:** `agent/` (bridge, driver, acceptance), `benchmarks/` (evidence), and `tests/`.
 
 ## Quick start
 
@@ -25,91 +30,90 @@ node benchmarks/verify.mjs --endpoint http://127.0.0.1:$DEVTOOLS   # core, ~27 s
 node benchmarks/verify.mjs --suite full --endpoint ... --agent      # + heavy checks, + LLM run (minutes)
 ```
 
-`npm start` is a long-running server: launch it with `bg_run`, never blocking `bash`. It binds loopback
-only; `GAUSSIAN_PORT` overrides the port (`0` = ephemeral, the real port is printed on stdout).
-`verify` starts its **own** ephemeral bridge for live checks, so a viewer the human has open cannot
-block it; pass `--shared` to reuse `http://127.0.0.1:8780` instead. A run started with
-`GAUSSIAN_DEVTOOLS` set also **provisions its own viewer** (`agent/viewer.mjs` → `ensureViewer`) and closes
-it afterwards, so nothing has to be left open by hand. `benchmarks/viewer-check.mjs` proves that path.
+- `npm start` is a server that runs for a long time. Start it with `bg_run`. Do not start it with a `bash` call that waits.
+- It binds only to loopback. `GAUSSIAN_PORT` changes the port. The value `0` selects a free port, and the server writes the real port to stdout.
+- `verify` starts its **own** bridge on a free port for live checks. Thus, a viewer that the human has open cannot stop it. To use `http://127.0.0.1:8780` again, pass `--shared`.
+- A run with `GAUSSIAN_DEVTOOLS` set also **opens its own viewer** (`agent/viewer.mjs` → `ensureViewer`) and closes it after the run. Thus, nobody must leave a viewer open. `benchmarks/viewer-check.mjs` proves this path.
 
-The DevTools endpoint comes from a browser the harness owns, never the human's Chrome. See the
-`agent-workspace-linux` skill: `workspace_open_browser` then read the target's endpoint, or use
-`benchmarks/chrome-workspace.sh` (NVIDIA ANGLE/Vulkan flags; default Xvfb Chrome has no WebGL2).
+The DevTools endpoint comes from a browser that the harness owns. Do not use the Chrome of the human.
+See the `agent-workspace-linux` skill. Use `workspace_open_browser`, then read the endpoint of the target.
+Or use `benchmarks/chrome-workspace.sh`. It sets NVIDIA ANGLE/Vulkan flags, because the default Xvfb Chrome has no WebGL2.
 
 ## The loop
 
-1. **Bridge up** — `npm start`, or let `verify`/`demo` start an ephemeral one.
-2. **Viewer up** — `ensureViewer()` opens a page for the bridge, waits for `Agent bridge ready` *and* >5 rendered
-   frames, and returns a handle whose `close()` removes only what it created. Pages are tracked per CDP connection:
-   a second call while one is open fails with the lease it would break instead of adopting the first.
-3. **Scene in** — either the human clicks *Load animated windmill* in the viewer, or the agent writes one
-   with `scene_replace` (version 2 format, `expectedVersion` from `scene_get`).
-4. **Measure** — `render_stats` for deterministic frame data, `render_capture` for pixels.
-5. **Gate, then repair once** — `agent/acceptance.mjs` (`evaluateWindmill`, `evaluateFraming`,
-   `evaluateRoofEdit`) and `agent/acceptance-run.mjs` (`verifyMotion`, `verifyRoundtrip`). If task, framing
-   or motion fails, the driver spends **one** repair turn on the same agent, quoting the failing gate and its
-   measured numbers (`repairPrompt`); only then does it abort. `results.repair` records errors before/after,
-   duration, whether the model changed anything, and whether it converged.
-6. **Report** — evidence lands in `outputs/agent/run-*/results.json`, `outputs/agent-captures/*.png|json`,
-   `outputs/acceptance/*`. Cite paths, never adjectives.
+1. **Start the bridge.** Run `npm start`, or let `verify`/`demo` start a bridge on a free port.
+2. **Start the viewer.**
+   - `ensureViewer()` opens a page for the bridge. It waits for `Agent bridge ready` *and* for more than five rendered frames.
+   - It returns a handle. Its `close()` removes only the items that it created.
+   - Pages are tracked for each CDP connection. A second call while a page is open fails and names the lease that it would break. It does not take the first page.
+3. **Load a scene.**
+   - The human clicks *Load animated windmill* in the viewer, or
+   - the agent writes a scene with `scene_replace` (version-2 format, with `expectedVersion` from `scene_get`).
+4. **Measure.** Use `render_stats` for deterministic frame data. Use `render_capture` for pixels.
+5. **Run the gates, then repair one time.**
+   - The gates are in `agent/acceptance.mjs` (`evaluateWindmill`, `evaluateFraming`, `evaluateRoofEdit`) and `agent/acceptance-run.mjs` (`verifyMotion`, `verifyRoundtrip`).
+   - If the task, framing or motion gate fails, the driver uses **one** repair turn on the same agent. It quotes the gate that failed and its measured numbers (`repairPrompt`). Only after that does it stop the run.
+   - `results.repair` records the errors before and after, the duration, if the model changed something, and if the result converged.
+6. **Report.**
+   - The evidence is in `outputs/agent/run-*/results.json`, `outputs/agent-captures/*.png|json` and `outputs/acceptance/*`.
+   - Give the paths. Do not use adjectives as evidence.
 
-## Gates, and what each one actually proves
+## Gates, and what each gate proves
 
-| Gate | Proves | Fails closed on |
+| Gate | Proves | Fails if it finds |
 | --- | --- | --- |
-| task | 10–14 objects, 20 000–40 000 total splats (no per-object floor), windmill hierarchy, `playing:true`, thin box ground, red initial roof | missing ids, wrong parent, zero rotor speed, blue roof |
-| framing | structure fills ≥0.4 of frame width **or** height; every structural object ≥90 % inside the frame | tiny subject, hidden object, cropped roof, missing measurement |
-| motion | blades move >0.2 % of the frame between two `render_stats` reads; tower/roof/ground move <1e-6 | frozen rotor, scene-wide drift |
-| roundtrip | `scene_export` → `scene_replace` → `scene_get` is content-identical | export differs, reload differs, unreadable artifact |
-| edit | exactly one `object_update` on `roof`, no `scene_replace`, no collateral change | hidden write, camera change, extra object edit |
+| task | 10–14 objects, 20 000–40 000 splats in total (no minimum for each object), windmill hierarchy, `playing:true`, thin box ground, red first roof | missing IDs, wrong parent, zero rotor speed, blue roof |
+| framing | the structure fills ≥0.4 of the frame width **or** height; each structural object is ≥90 % inside the frame | a small subject, a hidden object, a cut roof, a missing measurement |
+| motion | the blades move >0.2 % of the frame between two `render_stats` reads; the tower, roof and ground move <1e-6 | a rotor that does not move, movement of the full scene |
+| roundtrip | `scene_export` → `scene_replace` → `scene_get` gives identical content | a different export, a different reload, an artifact that it cannot read |
+| edit | exactly one `object_update` on `roof`, no `scene_replace`, no other change | a hidden write, a camera change, an edit on a different object |
 
-`acceptanceStatus()` requires **api, task, framing, edit, motion, roundtrip and visual** to pass, so a run
-can never certify itself: `visual` stays `pending_review` until a human or reviewer model fills it.
+`acceptanceStatus()` needs **api, task, framing, edit, motion, roundtrip and visual** to pass. Thus, a run cannot certify itself.
+`visual` stays `pending_review` until a human or a reviewer model gives its result.
 
-Ground is exempt from containment and from the fill — it is a base plane, and a legal giant ground must
-not earn a pass.
+The ground is not part of the containment check and not part of the fill. It is a base plane. A very large ground that is permitted must not cause a pass.
 
-## Knobs
+## Settings
 
 | Variable / flag | Effect |
 | --- | --- |
-| `GAUSSIAN_MODEL` | llama-swap profile the agent uses (see `~/.pi/agent/models.json`); loading it evicts another resident model |
-| `GAUSSIAN_REPLACE_RESIDENT` | model to unload first, comma separated |
-| `GAUSSIAN_THINKING` | `off` keeps generation fast; some profiles only support `xhigh` |
-| `GAUSSIAN_TIMEOUT_MS` | per-session deadline (default 300000; trials finish in 60–230 s) |
-| `GAUSSIAN_PORT` | bridge port, `0` for ephemeral |
-| `GAUSSIAN_URL` | which bridge client/benchmarks talk to |
-| `PLAYWRIGHT_PATH` | Playwright install to borrow (default `~/game/node_modules/playwright`) |
-| `--endpoint` | workspace Chrome DevTools URL for live checks; without it every live check is `skipped` and `verify` exits 1 |
-| `--suite core or full` | 4 core live checks vs 10 including animation/scene/geometry/style/scale |
-| `--agent` | also run `agent/demo.mjs` (real inference, ~2.5 min + one repair turn if needed) |
-| `GAUSSIAN_DEVTOOLS` | workspace DevTools endpoint; lets a run provision and close its own viewer |
-| `GAUSSIAN_ALLOW_FOREIGN_VIEWER` | `1` lets `claimPage()` take over a page it did not create (reloads it, steals the lease) |
-| `repairAttempts` | `runAcceptance({repairAttempts})` — default 1, `0` disables the repair turn |
+| `GAUSSIAN_MODEL` | The llama-swap profile of the agent (see `~/.pi/agent/models.json`). When it loads, a different resident model goes out of memory. |
+| `GAUSSIAN_REPLACE_RESIDENT` | The model or models to unload first, separated by commas. |
+| `GAUSSIAN_THINKING` | `off` keeps generation fast. Some profiles accept only `xhigh`. |
+| `GAUSSIAN_TIMEOUT_MS` | The time limit for each session (default 300000). Trials finish in 60–230 s. |
+| `GAUSSIAN_PORT` | The port of the bridge. `0` selects a free port. |
+| `GAUSSIAN_URL` | The bridge that the client and the benchmarks use. |
+| `PLAYWRIGHT_PATH` | The Playwright installation to use (default `~/game/node_modules/playwright`). |
+| `--endpoint` | The DevTools URL of the workspace Chrome for live checks. Without it, each live check is `skipped` and `verify` exits with 1. |
+| `--suite core or full` | Four core live checks, or ten checks that include animation, scene, geometry, style and scale. |
+| `--agent` | Also runs `agent/demo.mjs` (real inference, about 2.5 min, plus one repair turn if necessary). |
+| `GAUSSIAN_DEVTOOLS` | The DevTools endpoint of the workspace. A run can then open and close its own viewer. |
+| `GAUSSIAN_ALLOW_FOREIGN_VIEWER` | `1` lets `claimPage()` take a page that it did not create. It reloads the page and takes the lease. |
+| `repairAttempts` | `runAcceptance({repairAttempts})`. The default is 1. `0` disables the repair turn. |
 
-## Pitfalls this project has already paid for
+## Problems that this project already had
 
-- **One viewer holds the lease.** A second tab gets `409 Another viewer owns the bridge`; harmless, and the
-  lease expires in 3 s. That is why live checks bring their own bridge.
-- **The served tool returns an artifact path, not a scene.** `agent/server.mjs` writes
-  `outputs/agent-captures/*.json`; the raw bridge returns the scene inline. Handle both.
-- **`-0` survives neither JSON nor identity comparison.** Compare scene content canonically, not with
-  `isDeepStrictEqual`.
-- **A missing measurement is a failure.** Never let `undefined`/`NaN` read as a pass, and a skipped live check is
-  missing evidence: `verify` exits 1 and prints `incomplete`, never `passed`.
-- **Quote the gate's measurement, not the renderer's.** `render_stats.frame.fill` is the whole-scene bbox (ground
-  included, ~95 %); the framing gate measures `structureFill` (~18 %). Feeding the former to a repair turn reads
-  as "already fine" and wastes the turn.
-- **Never ship pixels over CDP.** A 1000×720 RGBA read is 2.9 M numbers; four of them as JSON cost 49 s of a
-  52 s check. Read `readPixels` into a page-side `Uint8Array`, diff in the page, return counters only — same
-  evidence, 3 s.
-- **Never touch a viewer a run does not own.** A provisioned viewer is disposable; a page you opened by hand
-  is not. `claimPage()` refuses a foreign page unless `GAUSSIAN_ALLOW_FOREIGN_VIEWER=1`, and reloading a unit
-  mid-run kills the attempt.
-- **The model reads its own numbers and still misses the gate.** Runs 3–7 all reported ~0.43 fill with the
-  gate at 0.40 and never corrected; that is why the repair turn exists and why `results.repair` is recorded.
-- **Renders are geometry-clean, not pretty:** uniform splat size, flat colour, no shadow. The gates certify
-  placement, not beauty — say so rather than claiming a scene "looks good".
+- **One viewer holds the lease.**
+  A second tab gets `409 Another viewer owns the bridge`. This causes no damage, and the lease stops after 3 s. For this reason, live checks start their own bridge.
+- **The served tool returns an artifact path, not a scene.**
+  `agent/server.mjs` writes `outputs/agent-captures/*.json`. The raw bridge returns the scene in the response. Make your code accept both.
+- **`-0` does not survive JSON or an identity comparison.**
+  Compare scene content in a canonical form. Do not use `isDeepStrictEqual`.
+- **A missing measurement is a failure.**
+  Do not let `undefined` or `NaN` count as a pass. A live check that was skipped is missing evidence: `verify` exits with 1 and writes `incomplete`, not `passed`.
+- **Quote the measurement of the gate, not the measurement of the renderer.**
+  `render_stats.frame.fill` is the bbox of the full scene, which includes the ground (about 95 %). The framing gate measures `structureFill` (about 18 %).
+  If you give the first value to a repair turn, the model thinks that the result is already correct. The turn is then lost.
+- **Do not send pixels over CDP.**
+  A 1000×720 RGBA read is 2.9 million numbers. Four of these reads as JSON used 49 s of a 52 s check.
+  Read `readPixels` into a `Uint8Array` in the page, compare in the page, and return only counters. This gives the same evidence in 3 s.
+- **Do not touch a viewer that the run does not own.**
+  A viewer that a run opened is disposable. A page that a person opened is not.
+  `claimPage()` refuses a page from a different owner if `GAUSSIAN_ALLOW_FOREIGN_VIEWER=1` is not set. If you reload a unit during a run, the run stops.
+- **The model reads its own numbers, but it can still fail the gate.**
+  Runs 3–7 all reported a fill of about 0.43 with the gate at 0.40, and they did not correct it. For this reason, the repair turn exists and `results.repair` is recorded.
+- **The renders have clean geometry, but they are not beautiful.**
+  The splat size is uniform, the color is flat, and there are no shadows. The gates certify the placement, not the beauty. Say this. Do not say that a scene "looks good".
 
 ## Where to change what
 
@@ -118,11 +122,12 @@ not earn a pass.
 | scene format, validation, object primitives | `src/scene-state.mjs`, `src/procedural.mjs` |
 | renderer, frame metric, shape bounds | `src/resident.mjs` |
 | tool surface (operations, JSON schemas) | `src/agent-protocol.mjs`, `src/agent-bridge.mjs` |
-| tool transport, artifact writing, HTTP guards | `agent/server.mjs` |
-| loop/LLM plumbing, prompts | `agent/sdk.mjs`, `agent/client.mjs` |
+| tool transport, artifact writes, HTTP guards | `agent/server.mjs` |
+| loop and LLM connections, prompts | `agent/sdk.mjs`, `agent/client.mjs` |
 | acceptance logic, gates, prompts | `agent/acceptance.mjs`, `agent/acceptance-run.mjs` |
 | evidence scripts | `benchmarks/` (`verify.mjs` is the entry point) |
-| narrative findings | `experiments/`, `research/`, `handover.md` |
+| written findings | `experiments/`, `research/`, `handover.md` |
 
-After any change: `npm test`, then `npm run verify -- --endpoint ...` when the change touches the
-renderer, the bridge or a gate. Report passes with the numbers and failed gates verbatim.
+After each change, run `npm test`.
+If the change touches the renderer, the bridge or a gate, also run `npm run verify -- --endpoint ...`.
+Report passes with the numbers. Report failed gates word for word.

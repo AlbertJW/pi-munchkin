@@ -1,50 +1,91 @@
 ---
 name: work-review
-description: Complete substantive coding, research, writing, analysis or planning tasks, then resolve concrete findings from a fresh independent reviewer in a bounded sequential loop. Skip trivial requests.
+description: Finish substantial tasks in code, research, text, analysis or plans. Then correct the real findings of one new independent reviewer in a limited loop, one step after the other. Do not use for very small requests.
 ---
+
+<!-- Written in ASD-STE100 (see ~/.pi/agent/STE_STYLE.md). ste-ok: finding findings missing -->
 
 # Work and review
 
-The parent executes the task and is the sole writer. One fresh `quality-reviewer` checks the deliverable after the parent's own validation. This workflow has the user's standing authorization in global AGENTS.md; an explicit user restriction overrides it. It does not authorize new external actions, purchases, publication or a larger task.
+The parent does the task and is the only writer.
+After the parent examines its own work, one new `quality-reviewer` examines the deliverable.
+The global AGENTS.md gives the permanent permission of the user for this workflow. If the user gives an explicit restriction, the restriction applies.
+This workflow does not give permission for new external actions, purchases, publication or a larger task.
 
-## Do the work and gather evidence
+## Do the work and collect evidence
 
-Identify the user's intended outcome, acceptance criteria and material constraints. Use existing project conventions and domain tools. Match the checks to the deliverable:
+Find the result that the user wants, the acceptance criteria and the important constraints.
+Use the conventions of the project and the tools of the domain that exist.
+Select the checks that agree with the deliverable:
 
 | Deliverable | Useful evidence |
 | --- | --- |
-| Code or configuration | Current source/diff, a specific reproduction where applicable, relevant build/tests and exit status |
-| Research or factual analysis | Original source links and passages, dates, scope, supported claims versus inference, unresolved uncertainty |
-| Numerical or data work | Input provenance, units, formulas/queries, reconciled totals, independent spot calculations and actual results |
-| Writing or documents | The requested audience/purpose/constraints, the exact draft, source fidelity and a rendered export when layout matters |
-| Plan or recommendation | Requirements, assumptions, dependencies, tradeoffs, feasibility and evidence for changing facts |
-| Visual or interactive output | Inspected captures and the requested interaction/state checks; load `../visual-qa/SKILL.md` |
+| Code or configuration | The current source or diff, a specific reproduction if applicable, the related builds or tests, and their exit status |
+| Research or factual analysis | Links and passages from the original sources, dates, scope, claims with support compared with inference, and the uncertainty that stays |
+| Numerical work or data work | The origin of the input, units, formulas or queries, totals that agree, independent sample calculations, and the real results |
+| Text or documents | The requested audience, purpose and constraints, the exact draft, accuracy against the sources, and an export if the layout is important |
+| Plan or recommendation | Requirements, assumptions, dependencies, trade-offs, feasibility, and evidence for facts that change |
+| Visual or interactive output | Captures that you examined, and checks of the requested interactions and states. Load `../visual-qa/SKILL.md` |
 
-Use only the rows relevant to the actual task. Do not add all of these ceremonies to every request. For a short draft or answer, pass the candidate text directly in the review brief; do not create an extra file just to review it.
+- Use only the rows that apply to the real task. Do not add all these steps to each request.
+- For a short draft or answer, put the text directly in the review brief. Do not create a file only for the review.
 
-For code, run `lens_diagnostics` on changed files after a meaningful edit batch, using its current schema. Its coverage may be incomplete; project tests and observed behavior remain the acceptance evidence. Re-read a stale finding's location once instead of repeatedly acknowledging or repairing an obsolete finding.
+For code, run `lens_diagnostics` on the changed files after each important group of edits. Use its current schema.
+Its coverage can be incomplete. The project tests and the behavior that you see are the evidence for acceptance.
+If a finding is old, read its location one time again. Do not accept or correct an old finding again and again.
 
-## Request one independent review
+## Ask for one independent review
 
-If delegation is deferred, call `subagents_enable`, then use `subagent` on the next model turn. Launch only after the deliverable and checks are ready. Wait for review before editing again; do not launch other children alongside it.
+1. If delegation is deferred, call `subagents_enable`. Then use `subagent` in the next turn of the model.
+2. Start the review only when the deliverable and the checks are ready.
+3. Wait for the review before you edit again. Do not start other subagents at the same time.
 
-Use the installed tool schema to launch `quality-reviewer` with `context: "fresh"`, `model: "inherit"`, the exact project `cwd`, and a bounded task. The user chooses the reviewer with `/reviewer` (by default a model from the other vendor than this session); the model-picker extension swaps it in for `"inherit"`, and the tool result names the model that reviewed. That choice is the user's authorization for the reviewer model; do not pick a different one yourself. If the result says the reviewer was unavailable, follow its note: rerun once with the explicit session model it names, and say in your final answer that the review was same-model. Set `async: false` explicitly so the parent blocks until this one reviewer completes. Consume the returned final verdict before continuing. Do not start parallel reviewers, background model helpers or another inference request while it runs. If the child reports a blocker, return that blocker rather than launching a replacement or polling.
+Use the installed tool schema to start `quality-reviewer` with these values:
+- `context: "fresh"`;
+- `model: "inherit"`;
+- the exact `cwd` of the project;
+- a limited task;
+- `async: false`, so that the parent waits until this one reviewer is finished.
 
-Supply a clean brief containing:
+The user selects the reviewer with `/reviewer`. The default is a model from the other vendor than this session.
+The model-picker extension puts that model in place of `"inherit"`. The tool result gives the name of the model that did the review.
+That selection is the permission of the user for the reviewer model. Do not select a different model yourself.
 
-- The original request, acceptance criteria and relevant instructions, without the parent's chain of reasoning or a claim that the work is correct.
-- The exact deliverable and review scope. For code, include changed files and a reviewable diff/patch; separate pre-existing user changes. In non-Git directories provide before/after evidence or an explicit scoped file inventory.
-- The material evidence: actual check results, source URLs, calculation inputs/results or rendered captures, with paths and enough context to interpret them.
-- Known failures, limitations and assumptions. For images, verify that the selected model/read tool actually supplies pixels. A text-only reviewer cannot verify visual criteria; request an INCOMPLETE verdict for those criteria rather than a pretend visual review. Do not switch the session model without the user's authorization.
+- If the result says that the reviewer was not available, follow its note. Run it again one time with the explicit session model that the note gives. In your final answer, say that the review used the same model.
+- Read the final verdict before you continue.
+- While the reviewer runs, do not start other reviewers, model helpers in the background, or other inference requests.
+- If the subagent reports a problem that stops it, return that problem. Do not start a replacement and do not poll.
 
-Keep artifacts in the project's agreed scratch location or a temporary directory. Do not stage, commit, stash, revert or rewrite user work to manufacture a clean diff. If an existing deliverable is the target, begin with inspection and review evidence rather than recreating it.
+Give a clean brief that contains these items:
+- The original request, the acceptance criteria and the related instructions. Do not give your own chain of logic, and do not say that the work is correct.
+- The exact deliverable and the scope of the review.
+  - For code, give the changed files and a diff or patch that a person can review. Keep changes that the user made before separate.
+  - In a directory without Git, give evidence from before and after, or an explicit list of the files in scope.
+- The important evidence: the real check results, source URLs, inputs and results of calculations, or captures. Give the paths and enough context to understand them.
+- The known failures, limits and assumptions.
+  - For images, make sure that the selected model and `read` tool give the pixels.
+  - A reviewer that reads only text cannot examine visual criteria. For those criteria, ask for an INCOMPLETE verdict. Do not ask for a visual review that cannot occur.
+  - Do not change the session model without the permission of the user.
 
-## Resolve and stop
+- Keep artifacts in the scratch location that the project uses, or in a temporary directory.
+- Do not stage, commit, stash, revert or rewrite the work of the user to make a clean diff.
+- If the target is a deliverable that already exists, start with an examination and the review evidence. Do not make it again.
 
-Treat findings as hypotheses to verify against current evidence. Correct concrete, in-scope defects or explain why a finding is contradicted. Do not spend another pass on style preferences, speculative issues or unrelated cleanup.
+## Correct and stop
 
-After substantive corrections, repeat the affected checks and request one fresh follow-up review of the corrections and their consequences. **Maximum: two reviewer passes total per task.** If material defects or evidence gaps remain, report them and the actual status. Do not launch a third pass, claim success or keep expanding the task.
+A finding is a hypothesis. Compare it with the current evidence.
+- Correct real defects that are in scope, or explain why the evidence shows that the finding is wrong.
+- Do not use another pass for preferences of style, problems that are only possible, or cleanup that is not related.
 
-If the reviewer cannot start or cannot inspect essential evidence, report that independent review was unavailable or incomplete. Complete useful checks that remain possible; do not relabel a self-review as a second agent.
+After important corrections:
+1. Do the affected checks again.
+2. Ask for one new review of the corrections and their results.
 
-Finish with the result, verification actually performed, review outcome and unresolved limitations. A normal child exit or a reviewer PASS is not a substitute for the requested outcome.
+**Maximum: two reviewer passes in total for each task.**
+If important defects or gaps in the evidence stay, report them and the real status. Do not start a third pass. Do not say that the work is successful. Do not make the task larger.
+
+If the reviewer cannot start, or cannot examine the necessary evidence, report that the independent review was not available or not complete.
+Do the useful checks that are still possible. Do not call a review of your own work a review by a second agent.
+
+At the end, give the result, the checks that you did, the result of the review, and the limits that stay.
+A normal exit of the subagent, or a PASS from the reviewer, does not replace the result that the user asked for.

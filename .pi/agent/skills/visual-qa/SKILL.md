@@ -1,35 +1,81 @@
 ---
 name: visual-qa
-description: Verify browser UI, animations and Three.js scenes through inspected screenshots, interaction checks and measured behavior. Use before calling visual work complete or when repairing rendering defects.
+description: Examine browser UI, animations and Three.js scenes through screenshots that you look at, interaction checks and measured behavior. Use before you say that visual work is complete, or when you repair render defects.
 ---
+
+<!-- Written in ASD-STE100 (see ~/.pi/agent/STE_STYLE.md). ste-ok: missing -->
 
 # Visual QA
 
-Turn the requested visible behavior into a few observable checks. Use an existing project browser/test harness when available. Inspect actual images with `read`; do not infer visual correctness from source, a brightness statistic, a console check, or a screenshot filename.
+Change the requested visible behavior into a small number of checks that a person can observe.
+If the project has a browser or test harness, use it.
+Look at the real images with `read`. These items do not prove that the visual result is correct: the source, a brightness statistic, a console check, or a screenshot file name.
 
-First check image capability. If the selected model is text-only or `read` reports that image content was omitted, capture/structural tests can still run but visual inspection remains unverified. Report the limitation, or use an already authorized image-capable model/human review. Do not silently switch models or claim to have seen unavailable pixels.
+## First, examine the image capability
 
-## Capture and inspect
+- The selected model can read only text, or `read` reports that it did not include the image content. In these cases, the capture and structural tests can still run. But the visual examination is not done.
+- Report this limit. Or use a model that can read images and that the user already permitted, or a human review.
+- Do not change the model silently. Do not say that you saw pixels that you could not see.
 
-1. Run the app through its documented local server and use the project's Playwright/browser tools. A small capture helper is available at `scripts/capture.mjs`; it uses project-installed Playwright and does not install packages or start the app.
-2. Capture a desktop and a phone-sized viewport, including the requested representative states. Open the resulting PNGs and inspect the whole composition, text, contrast, clipping, overlap and important objects. For a 3D scene, include a useful wide view and the requested close-up or alternate lighting view. Fix an observed problem and recapture that state.
-3. Exercise the interactions that materially affect completion: navigation/forms for UI, or orbit/zoom/focus, controls and state changes for a scene. Assert the intended result rather than merely that a click did not throw.
+## Capture and examine
 
-Example, from the project directory with its server already running:
+1. Start the app through its documented local server. Use the Playwright or browser tools of the project.
+   - A small capture helper is available at `scripts/capture.mjs`. It uses the Playwright that the project installed. It does not install packages and it does not start the app.
+2. Capture a desktop viewport and a viewport with the size of a phone. Include the representative states that the user asked for.
+   - Open the PNGs. Examine the full composition, text, contrast, clipped areas, overlaps and important objects.
+   - For a 3D scene, include a useful wide view and the requested close view or other light setup.
+   - If you see a problem, correct it and capture that state again.
+3. Test the interactions that have an important effect on the result.
+   - For UI: navigation and forms.
+   - For a scene: orbit, zoom, focus, controls and state changes.
+   - Examine the result that the user wants. A click that does not cause an error is not enough.
+
+Example, from the project directory, with its server already in operation:
 
 ```sh
 node ~/.pi/agent/skills/visual-qa/scripts/capture.mjs --url http://127.0.0.1:8080 --out /tmp/pi-visual-check
 ```
 
-The helper captures initial desktop/mobile states and records console/page/network failures and an RAF rate. It is a **smoke capture**, not an acceptance test. Add project-specific state and interaction probes to the existing harness. If Playwright is missing, use an available browser integration or follow the project's dependency policy; report missing tooling rather than claiming a check ran. `PI_VISUAL_QA_PLAYWRIGHT` may point to an already installed Playwright package or entry file.
+The helper captures the first desktop and mobile states. It records console, page and network failures, and a RAF rate.
+- It is a **smoke capture**. It is not an acceptance test.
+- Add probes for the states and interactions of the project to the harness that exists.
+- If Playwright is not available, use a browser integration that is available, or follow the dependency policy of the project. Report the missing tools. Do not say that a check ran if it did not.
+- `PI_VISUAL_QA_PLAYWRIGHT` can point to a Playwright package or entry file that is already installed.
 
-## Checks that code-only review misses
+## Checks that a review of only the code does not find
 
-- **Rendering:** look for missing geometry, inverted faces/normals, clipping, detached objects, excessive blur/bloom and lighting that hides required detail. Check shader/runtime errors as well as the rendered pixels. A non-black canvas is insufficient.
-- **Framing:** resizing a canvas is not responsive composition. The main content should remain visible or intentionally navigable at a narrow aspect ratio; check the camera/layout as well as whether controls fit.
-- **Animation:** observe or sample the real loop, including transition boundaries and wraparound. Check the visible object's position/orientation immediately before and after a cycle boundary. Do not validate only a `seek()` hook when users experience continuous playback.
-- **Timing:** compare simulated time with elapsed wall-clock seconds, checking millisecond/second conversions. For a fixed-duration film, verify the timebase across different RAF rates with a controlled clock or scheduler test, then sample actual playback. Do not assume one RAF equals 1/60 second.
-- **Determinism, when requested:** fix the seed and clock, compare equivalent states across fresh runs, and include transforms, relevant uniforms and instance/particle data. Check a continuously advanced frame against a direct seek. Investigate a mismatch; do not rerun until two hashes happen to agree or dismiss differing pixels without isolating the cause.
-- **Performance:** distinguish completed rendering from RAF callbacks, hardware GPU from software rasterization, and a resized desktop browser from a real phone. Record browser/GPU, viewport, DPR, scene state and measurement duration. Never turn a desktop measurement into a phone or inference-speed claim.
+- **Render:**
+  - Look for these defects: missing geometry, inverted faces or normals, and clipped areas.
+  - Also look for objects that are not attached, too much blur or bloom, and light that hides necessary detail.
+  - Examine shader and runtime errors and the rendered pixels.
+  - A canvas that is not black is not enough proof.
+- **Frame:**
+  - A canvas with a new size is not a responsive composition.
+  - At a narrow aspect ratio, the main content must stay visible, or the user must be able to navigate to it intentionally.
+  - Examine the camera and the layout, and also if the controls fit.
+- **Animation:**
+  - Observe or sample the real loop. Include the boundaries between transitions and the point where the loop starts again.
+  - Examine the position and orientation of the visible object directly before and after a cycle boundary.
+  - Users see continuous playback. Thus, a test of only a `seek()` hook is not enough.
+- **Time:**
+  - Compare the simulated time with the real seconds that passed. Examine the conversions between milliseconds and seconds.
+  - For a film with a fixed duration, test the timebase at different RAF rates with a controlled clock or a scheduler test. Then sample the real playback.
+  - Do not think that one RAF is always 1/60 second.
+- **Determinism, if the user asks for it:**
+  - Fix the seed and the clock. Compare the same states across new runs.
+  - Include transforms, related uniforms, and instance or particle data.
+  - Compare a frame that advanced continuously with a direct seek.
+  - If the results do not agree, find the cause. Do not run again until two hashes agree by chance. Do not ignore pixels that are different before you isolate the cause.
+- **Performance:**
+  - Keep these pairs of items separate:
+    - finished render work and RAF callbacks;
+    - a hardware GPU and software rasterization;
+    - a desktop browser with a small window and a real phone.
+  - Record the browser and GPU, the viewport, the DPR, the state of the scene and the duration of the measurement.
+  - Do not use a desktop measurement as proof for a phone or for the speed of inference.
 
-Report what was inspected, what ran, the observed result and remaining limitations. Do not claim a feature is absent merely because it is outside one camera view, or present an untested state as verified.
+## Report
+
+Report what you examined, what ran, the result that you saw, and the limits that stay.
+- Do not say that a feature is absent only because it is not in one camera view.
+- Do not show a state that you did not test as a state that you examined.
