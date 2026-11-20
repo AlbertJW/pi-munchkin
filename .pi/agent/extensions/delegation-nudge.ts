@@ -40,9 +40,9 @@ export function contextBand(tokens: number, start = CONTEXT_START, step = CONTEX
 export function volumeNote(chars: number): string {
   const k = Math.round(chars / 4000)
   return (
-    `\n\n[orchestrator] You have pulled ~${k}k tokens of raw tool output into the main context since the user's ` +
-    `last message. Reading many files or long logs is a scout's job: brief a scout (or worker) to read them and ` +
-    `return the distilled points with file:line references, and read only those lines yourself.`
+    `\n\n[orchestrator] Since the last message of the user, you put about ${k}k tokens of raw tool output into the ` +
+    `main context. A scout must read many files or long logs. Give a brief to a scout (or a worker). Tell it to read ` +
+    `them and to return the important points with file:line references. Then read only those lines.`
   )
 }
 
@@ -54,19 +54,19 @@ export function textLength(content: any[]): number {
 
 export function callNote(count: number): string {
   return (
-    `\n\n[orchestrator] ${count} direct tool calls since the user's last message. You are the orchestrator: ` +
-    `if the rest of this step needs more reading, building, testing or debugging, hand it to a subagent ` +
-    `(scout for recon, worker for edits/builds/tests, researcher for the web) with a brief and a file-based ` +
-    `output contract, and keep this context for decisions. Continue directly only if it is truly 1-2 more calls.`
+    `\n\n[orchestrator] You made ${count} direct tool calls since the last message of the user. You are the ` +
+    `orchestrator. If the rest of this step needs more reads, builds, tests or debug work, give it to a subagent: ` +
+    `scout for research in files, worker for edits, builds and tests, researcher for the web. Give a brief and an ` +
+    `output contract that uses a file. Keep this context for decisions. Continue directly only for one or two more calls.`
   )
 }
 
 export function contextNote(tokens: number): string {
   const k = Math.round(tokens / 1000)
   return (
-    `\n\n[orchestrator] Context is ~${k}k tokens. Everything you read now is re-sent every turn and blurs at ` +
-    `compaction. Delegate remaining work to subagents; write decisions and open items to the task's notes ` +
-    `file; at the next verified milestone suggest /blackhole to the user.`
+    `\n\n[orchestrator] The context is about ${k}k tokens. Pi sends all that you read now again in each turn, and ` +
+    `compaction makes it unclear. Give the remaining work to subagents. Write the decisions and open items to the ` +
+    `notes file of the task. At the next milestone that you examined, suggest /blackhole to the user.`
   )
 }
 

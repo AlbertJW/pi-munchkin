@@ -413,7 +413,7 @@ export default function (pi) {
         const f = base && failoverFor(ctx, prefs, base)
         if (f) {
           t.model = thinking ? `${f.alt}:${thinking}` : f.alt
-          routed.set(event.toolCallId, `${t.agent} moved from ${short(base)} to ${short(f.alt)}: ${providerOf(base)} plan is out until ${clock(f.until)}`)
+          routed.set(event.toolCallId, `${t.agent} moved from ${short(base)} to ${short(f.alt)}: the ${providerOf(base)} plan is at its limit until ${clock(f.until)}`)
         }
         continue
       }
@@ -466,8 +466,8 @@ export default function (pi) {
     updateStatus(ctx)
     if (prefs.failoverAutoContinue) {
       pi.sendUserMessage(
-        `[model-picker] ${short(from)} hit its plan limit (until ${clock(f.until)}), so this session is now on ` +
-          `${short(f.alt)}. Continue the task from where it stopped; do not redo finished steps.`,
+        `[model-picker] ${short(from)} is at its plan limit until ${clock(f.until)}. Thus, this session now uses ` +
+          `${short(f.alt)}. Continue the task from the point where it stopped. Do not do finished steps again.`,
         { deliverAs: 'followUp' },
       )
     }
@@ -493,17 +493,17 @@ export default function (pi) {
     let note
     if (!info.ref) {
       note = failed
-        ? `\n\n[model-picker] The same-model review (${info.why}) did not complete either. Report the review as unavailable.`
-        : `\n\n[model-picker] Reviewed by the session model ${short(info.parent)}: ${info.why}. Say in your final ` +
-          `answer that the review was same-model because ${short(info.skipped)} was unavailable.`
+        ? `\n\n[model-picker] The review with the same model (${info.why}) also did not finish. Report that the review was not available.`
+        : `\n\n[model-picker] The session model ${short(info.parent)} did the review: ${info.why}. In your final ` +
+          `answer, say that the review used the same model because ${short(info.skipped)} was not available.`
     } else if (failed) {
       const until = markFailed(info.ref, text)
       note =
-        `\n\n[model-picker] The review ran on ${info.ref} (${info.why}) and did not complete. Run it once more ` +
-        `with model "inherit" (now the session model ${short(info.parent)}; ${short(info.ref)} is skipped until ` +
-        `${clock(until)}) and say in your final answer that the review was same-model because ${short(info.ref)} was unavailable.`
+        `\n\n[model-picker] The review ran on ${info.ref} (${info.why}) and did not finish. Run it one more time ` +
+        `with model "inherit". That is now the session model ${short(info.parent)}. Pi does not use ${short(info.ref)} until ` +
+        `${clock(until)}. In your final answer, say that the review used the same model because ${short(info.ref)} was not available.`
       if (ctx) updateStatus(ctx)
-    } else note = `\n\n[model-picker] Reviewed by ${info.ref} (${info.why}).`
+    } else note = `\n\n[model-picker] ${info.ref} did the review (${info.why}).`
     return { content: [...(event.content || []), { type: 'text', text: note }] }
   })
 }
