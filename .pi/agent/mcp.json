@@ -72,6 +72,15 @@
       "exposure": "deferred",
       "timeout": 120
     },
+    "blender": {
+      "type": "stdio",
+      "command": "~/.local/bin/uvx",
+      "args": ["mcp-for-blender==2.3.1"],
+      "env": { "DISABLE_TELEMETRY": "true" },
+      "description": "Control a running Blender 5.1 via the MCP for Blender addon (localhost:9876): scene info, run bpy Python, viewport/camera looks, asset search. Blender must be open with the addon server started (N-panel > MCP for Blender > Start MCP Server).",
+      "exposure": "deferred",
+      "timeout": 180
+    },
     "workspace": {
       "type": "stdio",
       "command": "~/.local/share/nodejs/node-v24.22.2-linux-x64/lib/node_modules/@agent-sh/agent-workspace-linux/bin/agent-workspace-linux",
