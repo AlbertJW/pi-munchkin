@@ -146,6 +146,7 @@ If Plan mode is active, its contract applies before all rules in this file.
 - **Structural search and rewrite.** If the pattern is syntactic (calls, imports, JSX, specific node shapes), activate `ast_grep_*` through `pi_lens_activate_tools`. For other patterns, use text tools.
 - **Diagnostics.** `lens_diagnostics` is the correct source for the state of the compiler and the linter. Use `source=lsp` for files that you changed. Use `source=session` only for changes from recent turns.
 - **Web.**
+  - If your provider is `claude-bridge`, do not call `web_enable` and do not use the web tools yourself. Give the web work to a `researcher` subagent. Reason: the bridge keeps the tool list that the query started with. Tools that `web_enable` adds come only after the next user prompt, thus `tool_search` cannot find them (verified 2026-11-21).
   - Use `web_search` with `queries:[...]` and two to four different angles.
   - Then use `fetch_content` for the important sources.
   - Use `source_check` for claims that are disputed or that a decision depends on.
