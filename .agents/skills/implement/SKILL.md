@@ -1,15 +1,17 @@
 ---
 name: implement
-description: "Implement a task from a spec or from a set of tickets."
+description: "Implement a piece of work based on a spec or set of tickets."
 disable-model-invocation: true
 ---
 
-<!-- Written in ASD-STE100 (see ~/.pi/agent/STE_STYLE.md). -->
+Implement the work described by the user in the spec or tickets.
 
-Implement the work that the user describes in the spec or the tickets.
+If the user passes a ticket reference, fetch it from the issue tracker and state its title before starting. If the reference is ambiguous, ask.
 
-1. If the user gives a ticket reference, get the ticket from the issue tracker. State its title before you start. If the reference is not clear, ask.
-2. Where possible, call the Skill tool with "tdd" at the seams that you agreed before.
-3. Run the typecheck frequently. Run single test files frequently. Run the full test suite one time at the end.
-4. When you finish, call the Skill tool with "code-review" to review the work.
-5. Commit your work to the current branch.
+Call the Skill tool with "tdd" where possible, at pre-agreed seams.
+
+Run typechecking regularly, single test files regularly, and the full test suite once at the end.
+
+Once done, call the Skill tool with "code-review" to review the work.
+
+Commit your work to the current branch.

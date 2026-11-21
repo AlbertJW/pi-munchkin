@@ -1,7 +1,5 @@
 # GLOSSARY.md Format
 
-<!-- Written in ASD-STE100 (see ~/.pi/agent/STE_STYLE.md). The template text is not changed. ste-ok: ordering billing fulfillment picking shipping programming -->
-
 ## Structure
 
 ```md
@@ -26,18 +24,16 @@ _Avoid_: Client, buyer, account
 
 ## Rules
 
-- **Give a clear opinion.** If many words exist for the same concept, select the best word. List the others under `_Avoid_`.
-- **Keep definitions short.** One or two sentences, maximum. Define what the term IS, not what it does.
-- **Include only terms that are specific to the context of this project.**
-  - General programming concepts (timeouts, error types, utility patterns) do not go in the glossary, also if the project uses them much.
-  - Before you add a term, ask: is this concept unique to this context, or is it a general programming concept? Only the first type goes in the glossary.
-- **Put terms in groups under subheadings** if natural groups occur. If all terms are in one area, a flat list is correct.
+- **Be opinionated.** When multiple words exist for the same concept, pick the best one and list the others under `_Avoid_`.
+- **Keep definitions tight.** One or two sentences max. Define what it IS, not what it does.
+- **Only include terms specific to this project's context.** General programming concepts (timeouts, error types, utility patterns) don't belong even if the project uses them extensively. Before adding a term, ask: is this a concept unique to this context, or a general programming concept? Only the former belongs.
+- **Group terms under subheadings** when natural clusters emerge. If all terms belong to a single cohesive area, a flat list is fine.
 
-## Repos with one context or many contexts
+## Single vs multi-context repos
 
-**One context (most repos):** one `GLOSSARY.md` at the root of the repo.
+**Single context (most repos):** One `GLOSSARY.md` at the repo root.
 
-**Many contexts:** a `GLOSSARY-MAP.md` at the root of the repo lists the contexts, where they are, and how they are related:
+**Multiple contexts:** A `GLOSSARY-MAP.md` at the repo root lists the contexts, where they live, and how they relate to each other:
 
 ```md
 # Glossary Map
@@ -55,10 +51,10 @@ _Avoid_: Client, buyer, account
 - **Ordering ↔ Billing**: Shared types for `CustomerId` and `Money`
 ```
 
-Find the structure that applies:
+The skill infers which structure applies:
 
-- If `GLOSSARY-MAP.md` exists, read it to find the contexts.
-- If only a root `GLOSSARY.md` exists, there is one context.
-- If neither exists, create a root `GLOSSARY.md` when the first term is clear.
+- If `GLOSSARY-MAP.md` exists, read it to find contexts
+- If only a root `GLOSSARY.md` exists, single context
+- If neither exists, create a root `GLOSSARY.md` lazily when the first term is resolved
 
-If many contexts exist, find the context of the current topic. If it is not clear, ask.
+When multiple contexts exist, infer which one the current topic relates to. If unclear, ask.

@@ -1,37 +1,22 @@
 ---
 name: audit-and-resolve
-description: Review, audit, PR feedback, findings, remediation. Examine the requested work and correct the findings that you have permission to correct. For a reported runtime failure, use diagnose-and-repair.
+description: Review, audit, PR feedback, findings, remediation. Assess requested work and resolve authorized findings; use diagnose-and-repair for a reported runtime failure.
 metadata:
   category: activated
 ---
 
-<!-- Written in ASD-STE100 (see ~/.pi/agent/STE_STYLE.md). ste-ok: finding findings missing -->
-
 # Audit and resolve
 
-Use the requested mode: review, remediation, or both. Audit the assumptions and the implementation.
+Use the requested mode: review, remediation, or both. Audit assumptions and implementation.
 
-For work that continues, read and update the [scratch records](../../passive/scratch-space/SKILL.md) in `agents/scratch/`.
-They contain earlier findings, stable IDs, dispositions, and the evidence for corrections.
+For ongoing work, read and update [scratch records](../../passive/scratch-space/SKILL.md) in `agents/scratch/`: prior findings, stable IDs, dispositions, and correction evidence.
 
-1. Find these items:
-   - the result that the work must give;
-   - the exact candidate and the related change;
-   - the evidence for acceptance.
-   Read the affected mechanisms and the code that calls or uses them. Do not read only the summary of the author.
-2. Look for specific triggers or counterexamples, and examine the evidence against the claims.
-   Keep these items separate: defects that you showed, risks that have support, missing evidence, and preferences.
-   Give priority to the practical effect.
-3. Return findings that a person can act on. Give each finding a stable ID, a location, the result, and the criteria for its correction.
-   Give a verdict for the scope: acceptable, changes necessary, or not enough evidence.
-4. If you have permission for remediation, give each finding a disposition: accepted, disputed with evidence, blocked, or explicitly deferred.
-   Correct the mechanism that you found. Do not add changes that are not related, and do not make the acceptance weaker.
-5. Test the original counterexample and the behavior near it again on the changed candidate.
-   Keep the findings that are still open. Keep a check by the author separate from an independent check.
+1. Identify the intended outcome, exact candidate, relevant delta, and acceptance evidence. Read the affected mechanisms and their callers or consumers, not only the author's summary.
+2. Seek concrete triggers or counterexamples and check counterevidence. Separate demonstrated defects, supported risks, missing evidence, and preferences; prioritize practical impact.
+3. Return actionable findings with stable IDs, locations, consequences, and correction criteria. Give a scoped verdict: acceptable, changes required, or insufficient evidence.
+4. When remediation is authorized, assign each finding a disposition: accepted, disputed with evidence, blocked, or explicitly deferred. Correct the established mechanism without bundling unrelated changes or weakening acceptance.
+5. Recheck the original counterexample and adjacent behavior against the revised candidate. Preserve unresolved findings and distinguish an author's self-check from independent verification.
 
-- A clean review does not certify the behavior that you did not examine.
-- If a review cycle repeats without new evidence, name the requirement that is disputed or the observation that is missing. Do not repeat the claims.
-- Integration and publication are separate actions.
+A clean review leaves unexamined behavior uncertified. If a review cycle repeats without new evidence, identify the disputed requirement or missing observation rather than repeating assertions. Integration and publication remain separate actions.
 
-Example of a finding:
-"F1 — A new try after a lost acknowledgment creates a second item. The path for the new try gives a new request ID. To examine it, remove the acknowledgment after the item is created, and continue the same request."
+Illustrative finding: “F1 — Retrying after a lost acknowledgment creates a second item. The retry path assigns a new request ID. Verify by dropping the acknowledgment after creation and resuming the same request.”

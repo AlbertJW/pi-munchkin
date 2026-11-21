@@ -1,10 +1,8 @@
 # ADR Format
 
-<!-- Written in ASD-STE100 (see ~/.pi/agent/STE_STYLE.md). The template text is not changed. ste-ok: ordering billing numbering -->
+ADRs live in `docs/adr/` and use sequential numbering: `0001-slug.md`, `0002-slug.md`, etc.
 
-ADRs are in `docs/adr/`. They have sequential numbers: `0001-slug.md`, `0002-slug.md`, and so on.
-
-Create the `docs/adr/` directory only when the first ADR is necessary.
+Create the `docs/adr/` directory lazily: only when the first ADR is needed.
 
 ## Template
 
@@ -14,43 +12,36 @@ Create the `docs/adr/` directory only when the first ADR is necessary.
 {1-3 sentences: what's the context, what did we decide, and why.}
 ```
 
-That is all. An ADR can be one paragraph. Its value is the record *that* somebody made a decision and *why*. Its value is not in many sections.
+That's it. An ADR can be a single paragraph. The value is in recording *that* a decision was made and *why*, not in filling out sections.
 
 ## Optional sections
 
-Include these sections only if they add real value. Most ADRs do not need them.
+Only include these when they add genuine value. Most ADRs won't need them.
 
-- **Status** frontmatter (`proposed | accepted | deprecated | superseded by ADR-NNNN`): useful when people examine decisions again.
-- **Considered Options:** only if the rejected alternatives are important to remember.
-- **Consequences:** only if effects later in the system are not clear and you must name them.
+- **Status** frontmatter (`proposed | accepted | deprecated | superseded by ADR-NNNN`): useful when decisions are revisited
+- **Considered Options**: only when the rejected alternatives are worth remembering
+- **Consequences**: only when non-obvious downstream effects need to be called out
 
 ## Numbering
 
-Find the highest number in `docs/adr/`, and add one.
+Scan `docs/adr/` for the highest existing number and increment by one.
 
 ## When to offer an ADR
 
-All three conditions must be true:
+All three of these must be true:
 
-1. **It is difficult to reverse:** a later change of the decision has an important cost.
-2. **It is unexpected without context:** a future reader will look at the code and ask "why did they do it this way?"
-3. **It is the result of a real trade-off:** there were real alternatives, and you selected one for specific reasons.
+1. **Hard to reverse**: the cost of changing your mind later is meaningful
+2. **Surprising without context**: a future reader will look at the code and wonder "why on earth did they do it this way?"
+3. **The result of a real trade-off**: there were genuine alternatives and you picked one for specific reasons
 
-- If a decision is easy to reverse, do not write an ADR. You can reverse it.
-- If it is not unexpected, nobody will ask why.
-- If there was no real alternative, there is nothing to record except "we did the clear thing."
+If a decision is easy to reverse, skip it: you'll just reverse it. If it's not surprising, nobody will wonder why. If there was no real alternative, there's nothing to record beyond "we did the obvious thing."
 
-### Decisions that need an ADR
+### What qualifies
 
-- **The shape of the architecture.** "We use a monorepo." "The write model is event-sourced. The read model is projected into Postgres."
-- **Integration patterns between contexts.** "Ordering and Billing communicate through domain events, not through synchronous HTTP."
-- **Technology choices that cause lock-in.** Database, message bus, auth provider, deployment target. Not each library: only the libraries that take a quarter of a year to replace.
-- **Decisions about boundaries and scope.** "The Customer context owns customer data. Other contexts refer to it only by ID." The explicit "no" decisions are as valuable as the "yes" decisions.
-- **Intentional differences from the usual path.** "We use manual SQL and not an ORM, because of X."
-  This applies to each decision where a reasonable reader thinks that the opposite is true. These ADRs prevent the next engineer from a "correction" of something that was intentional.
-- **Constraints that are not visible in the code.**
-  "We cannot use AWS because of compliance requirements."
-  "Response times must be less than 200 ms because of the contract with the partner API."
-- **Rejected alternatives, if the reason for the rejection is not clear.**
-  If you examined GraphQL and selected REST for reasons that are not easy to see, record it.
-  If you do not, somebody will suggest GraphQL again in six months.
+- **Architectural shape.** "We're using a monorepo." "The write model is event-sourced, the read model is projected into Postgres."
+- **Integration patterns between contexts.** "Ordering and Billing communicate via domain events, not synchronous HTTP."
+- **Technology choices that carry lock-in.** Database, message bus, auth provider, deployment target. Not every library: just the ones that would take a quarter to swap out.
+- **Boundary and scope decisions.** "Customer data is owned by the Customer context; other contexts reference it by ID only." The explicit no-s are as valuable as the yes-s.
+- **Deliberate deviations from the obvious path.** "We're using manual SQL instead of an ORM because X." Anything where a reasonable reader would assume the opposite. These stop the next engineer from "fixing" something that was deliberate.
+- **Constraints not visible in the code.** "We can't use AWS because of compliance requirements." "Response times must be under 200ms because of the partner API contract."
+- **Rejected alternatives when the rejection is non-obvious.** If you considered GraphQL and picked REST for subtle reasons, record it; otherwise someone will suggest GraphQL again in six months.
