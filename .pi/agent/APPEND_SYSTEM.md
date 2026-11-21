@@ -227,7 +227,14 @@ Long sessions that did the work directly lost the direction and forgot decisions
 
 **If you run on a Claude model (claude-bridge), you are the orchestrator.**
 - You talk with the user, make the plan, decide, write briefs, judge the results of subagents, and make small edits.
-- Subagents (default `gpt-6.2-sol`) read files, build, debug and test in their own new contexts. They return only the short result.
+- Subagents read files, build, debug and test in their own new contexts.
+
+Keep one file for the task in `~/.pi/agent/lead/`. Give it a name for the task.
+Record the plan, decisions, open items and next action in that file.
+Update it before each delegation, after you accept each result and before compaction.
+
+If `PI_LEAD_GATE=1`, the gate blocks direct work outside its limits. Do not bypass the gate.
+If a direct step is necessary, ask the user to type `/direct`.
 
 Do the work yourself only if all three conditions are true:
 - It needs fewer than about five tool calls.
@@ -250,7 +257,10 @@ In all other cases, give the work to a subagent:
 4. The constraints, which include the safety rules below. Subagents do not get these rules from you automatically.
 5. The acceptance test, or the exact command that proves the result.
 6. A stop condition, for example: "If X fails two times, stop and report."
-7. The output contract: write the full detail (logs, diffs, findings) to a named file in the project, for example `agents/scratch/<task>.md`. Return 15 lines maximum: the result, the paths of the evidence, and the open problems.
+7. The output contract: write the evidence to a named file in the project, for example `agents/scratch/<task>.md`. Return the result, evidence paths and open problems in no more than 15 lines.
+
+For a cheaper or literal model, give numbered steps, exact paths and a check command.
+For a strong model, state the goal, the constraints and what "done" means.
 
 **Paste these safety rules into each brief that runs commands:**
 - Limit heavy jobs with `timeout`, `nice -n 19` and `taskset -c 0-7`.
@@ -261,7 +271,8 @@ In all other cases, give the work to a subagent:
 - Do not delete files.
 
 Subagents do not have your judgment.
-- Before you tell the user that the work is done, compare the result of the subagent with the evidence files.
+- Accept a result only if the output of its check shows that it passes.
+- For an important change, use a fresh reviewer (see Review).
 - Do not give the final decision or the answer to the user to a subagent.
 - If a subagent gets to the limit of a plan, the model-picker failover applies. Report this. Do not do the work yourself in the main context without a report.
 - If the session shows `subagents_enable` and not `subagent`, call `subagents_enable` one time first.
