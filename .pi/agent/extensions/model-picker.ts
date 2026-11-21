@@ -12,6 +12,8 @@
 // Preferences live in ~/.pi/agent/model-prefs.json. The reviewer is applied by rewriting the `model`
 // of `subagent` calls for the reviewer agents when the call leaves it unset or "inherit"; an
 // explicit model in the call is never changed, which is how the same-model fallback works.
+// In Lead gate pilot sessions, use the Crew profile instead of the reviewer preference.
+// Cooldown failover uses each Crew role's effective model.
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -20,6 +22,8 @@ import { Container, Text, fuzzyFilter, matchesKey, truncateToWidth } from '@eare
 
 const PREFS = process.env.PI_MODEL_PREFS || join(homedir(), '.pi', 'agent', 'model-prefs.json')
 const MAX_VISIBLE = 14
+const CREW_REVIEWERS = new Set(['reviewer', 'quality-reviewer', 'evidence-auditor'])
+const CREW_ROLES = new Set(['scout', 'researcher', 'worker', 'oracle', 'delegate', ...CREW_REVIEWERS])
 const FAILURE = /\b429\b|rate.?limit|quota|usage limit|hit your .*limit|limit reached|overloaded|exceeded|not found|unknown model|no api key|authenticat|unavailable/i
 
 const DEFAULTS = {
@@ -134,12 +138,19 @@ function limitProvider(text) {
   if (/Claude|Anthropic/i.test(text)) return 'claude-bridge'
   return undefined
 }
-function subagentDefault() {
+type CrewSettings = { defaultModel?: string; agentOverrides?: Record<string, { model?: string }> }
+
+function readSubagentSettings(): CrewSettings | undefined {
   try {
-    return JSON.parse(readFileSync(join(homedir(), '.pi', 'agent', 'settings.json'), 'utf8')).subagents?.defaultModel
+    return JSON.parse(readFileSync(join(homedir(), '.pi', 'agent', 'settings.json'), 'utf8')).subagents
   } catch {
     return undefined
   }
+}
+
+function crewLaunchModel(settings: CrewSettings | undefined, role: string, explicit: string | undefined, parent: string | undefined): string {
+  const ref = explicit || settings?.agentOverrides?.[role]?.model || settings?.defaultModel
+  return ref && ref !== 'inherit' ? ref : (parent || '')
 }
 // A model on a plan that has run out -> the failover model, if that plan is not out too.
 function failoverFor(ctx, prefs, ref) {
@@ -402,14 +413,21 @@ export default function (pi) {
     if (event.toolName !== 'subagent' || !event.input) return undefined
     const prefs = loadPrefs()
     const agents = new Set(prefs.reviewerAgents || [])
+    const leadPilot = process.env.PI_LEAD_GATE === '1' && process.env.PI_SUBAGENT_CHILD !== '1'
+    const crewSettings = leadPilot ? readSubagentSettings() : undefined
     const targets = [event.input, ...(Array.isArray(event.input.tasks) ? event.input.tasks : []), ...(Array.isArray(event.input.chain) ? event.input.chain : [])]
     const { ref, why, skipped } = resolveReviewer(ctx, prefs, ctx.model)
     const parent = ctx.model ? keyOf(ctx.model) : undefined
     for (const t of targets) {
-      if (!t || typeof t !== 'object') continue
-      if (!agents.has(t.agent)) {
-        // Worker subagents: move off a plan that has run out.
-        const [base, thinking] = String(t.model && t.model !== 'inherit' ? t.model : t.model === 'inherit' ? (parent || '') : subagentDefault() || parent || '').split(':')
+      if (!t || typeof t !== 'object' || (leadPilot && !t.agent)) continue
+      const crewRole = leadPilot && CREW_ROLES.has(t.agent)
+      if (crewRole && CREW_REVIEWERS.has(t.agent) && t.model === 'inherit') delete t.model
+      if (crewRole || !agents.has(t.agent)) {
+        // Move off the effective model's plan if it has run out.
+        const model = crewRole
+          ? crewLaunchModel(crewSettings, t.agent, t.model, parent)
+          : (t.model && t.model !== 'inherit' ? t.model : t.model === 'inherit' ? (parent || '') : readSubagentSettings()?.defaultModel || parent || '')
+        const [base, thinking] = String(model).split(':')
         const f = base && failoverFor(ctx, prefs, base)
         if (f) {
           t.model = thinking ? `${f.alt}:${thinking}` : f.alt

@@ -1,16 +1,25 @@
-// delegation-nudge: keeps a Claude orchestrator session from doing all the work in its own context.
+/// <reference path="../npm/node_modules/@types/node/index.d.ts" />
+
+// delegation-nudge: keep direct work out of the Lead's context so it can plan and decide.
 //
-// Why: the 2026-11-20 mekfite session (Opus/Sonnet main) made ~1,100 direct tool calls and only
-// 10 subagent calls (all reviews); 739 of 1,140 turns ran above 100k context and it drifted.
-// APPEND_SYSTEM.md "Delegation: orchestrator mode" sets the policy; this extension reminds the
-// model at the moment it slips, by appending a short note to a tool result:
-//   - after every NUDGE_EVERY direct work tool calls since the user's last prompt;
-//   - each time direct tool output since that prompt passes another VOLUME_STEP characters
-//     (catches 'cat everything in two calls', which the call count misses);
-//   - once each time the context crosses another CONTEXT_STEP tokens above CONTEXT_START.
-// Only for orchestrator providers (default: claude-bridge), never inside subagent children.
-// Env overrides: PI_ORCH_PROVIDERS (comma list), PI_ORCH_NUDGE_EVERY, PI_ORCH_CONTEXT_START,
-// PI_ORCH_CONTEXT_STEP, PI_ORCH_NUDGE=0 to disable.
+// PI_LEAD_GATE=1 enables the Lead gate for every model. It permits orchestration, reads in
+// artifact and notes roots, and edits in the Lead notes root. PI_LEAD_GATE_READS sets the
+// budget for other or unresolved reads (default 3). /direct pauses the gate through the next
+// user prompt. The gate is not a sandbox. Neither the gate nor the notes run in subagent children.
+//
+// The old notes report tool counts (only when the gate is off), output volume and context size.
+// PI_ORCH_PROVIDERS selects providers for the notes (default: claude-bridge). PI_ORCH_NUDGE=0
+// disables the notes. Thresholds: PI_ORCH_NUDGE_EVERY, PI_ORCH_VOLUME_STEP,
+// PI_ORCH_CONTEXT_START, PI_ORCH_CONTEXT_STEP.
+// Only interactive or RPC input resets the gate's read budget. The old notes
+// reset for all user messages that start a run, including idle subagent wakes.
+
+import type { ExtensionAPI, ExtensionContext, InputEvent } from '../npm/node_modules/@earendil-works/pi-coding-agent/dist/index.js'
+import { resolveReadPath } from '../npm/node_modules/@earendil-works/pi-coding-agent/dist/core/tools/path-utils.js'
+import { normalizePath } from '../npm/node_modules/@earendil-works/pi-coding-agent/dist/utils/paths.js'
+import { appendFileSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 const PROVIDERS = new Set(
   String(process.env.PI_ORCH_PROVIDERS || 'claude-bridge').split(',').map((s) => s.trim()).filter(Boolean),
@@ -26,6 +35,163 @@ const EXEMPT = new Set([
   'subagent', 'subagents_enable', 'subagent_status', 'ask_user_question', 'todo', 'recall',
   'obs_recall', 'bg_status', 'bg_kill', 'bg_wait', 'contact_supervisor',
 ])
+
+const GATE_EXEMPT = new Set([
+  'subagent', 'subagents_enable', 'subagent_supervisor', 'contact_supervisor',
+  'ask_user_question', 'todo', 'recall', 'obs_recall', 'bg_status',
+])
+const READ_TOOLS = new Set(['read', 'grep', 'find', 'ls'])
+const WRITE_TOOLS = new Set(['write', 'edit', 'replace', 'insert', 'undo_last_change', 'replace_match'])
+
+type GateMode = 'off' | 'gated' | 'direct-armed' | 'direct-pending'
+type GateState = { mode: GateMode; readsUsed: number }
+type GateRoots = { lead: string; readOnly: readonly string[]; research: string }
+type GatePaths = { cwd: string; home: string; roots: GateRoots }
+type GateOptions = GatePaths & { readBudget: number }
+type GateDecision = { allow: true; debit: 0 | 1; reason: undefined } | { allow: false; debit: 0; reason: string }
+
+export function isRealPrompt(source: InputEvent['source']): boolean {
+  return source === 'interactive' || source === 'rpc'
+}
+
+function isMissing(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+}
+
+function hasParentSegment(path: string): boolean {
+  return path.split(process.platform === 'win32' ? /[/\\]/ : '/').includes('..')
+}
+
+function resolveGatePath(raw: string, cwd: string, home: string): string | undefined {
+  if (!raw || hasParentSegment(raw)) return undefined
+  let expanded = raw
+  if (raw === '~') expanded = home
+  else if (raw.startsWith('~/')) expanded = home + raw.slice(1)
+  let path = resolve(cwd, expanded)
+  const missing: string[] = []
+  while (true) {
+    try {
+      const real = realpathSync.native(path)
+      if (!missing.length) return real
+      return statSync(real).isDirectory() ? join(real, ...missing) : undefined
+    } catch (error) {
+      if (!isMissing(error)) return undefined
+      try {
+        // Do not treat a dangling symlink as a new file inside an allowed root.
+        lstatSync(path)
+        return undefined
+      } catch (error) {
+        if (!isMissing(error)) return undefined
+      }
+      const parent = dirname(path)
+      if (parent === path) return undefined
+      missing.unshift(basename(path))
+      path = parent
+    }
+  }
+}
+
+function isWithin(path: string, root: string): boolean {
+  const suffix = relative(root, path)
+  return suffix !== '..' && !suffix.startsWith(`..${sep}`) && !isAbsolute(suffix)
+}
+
+function resolveToolPath(raw: string, cwd: string, home: string, readFallbacks: boolean): string | undefined {
+  try {
+    // URL parsing removes dot segments, so check the URL spelling before Pi decodes it.
+    const url = raw.startsWith('@') ? raw.slice(1) : raw
+    if (url.startsWith('file://') && hasParentSegment(decodeURIComponent(url.split(/[?#]/, 1)[0]).replaceAll('\\', '/'))) return undefined
+    const normalized = normalizePath(raw, { normalizeUnicodeSpaces: true, stripAtPrefix: true, expandTilde: false })
+    if (hasParentSegment(normalized)) return undefined
+    const rawPath = resolveGatePath(raw, cwd, home)
+    const toolPath = resolveGatePath(normalized, cwd, home)
+    if (!rawPath || rawPath !== toolPath) return undefined
+    if (readFallbacks) {
+      const effectiveInput = home !== homedir() && (normalized === '~' || normalized.startsWith('~/'))
+        ? home + normalized.slice(1) : raw
+      const readPath = resolveReadPath(effectiveInput, cwd)
+      if (resolveGatePath(readPath, cwd, home) !== rawPath) return undefined
+    }
+    return rawPath
+  } catch { return undefined }
+}
+
+export function isAllowedGatePath(raw: unknown, access: 'read' | 'write', opts: GatePaths, readFallbacks = false): boolean {
+  if (typeof raw !== 'string' || !raw.length) return false
+  const { cwd, home, roots } = opts
+  const path = resolveToolPath(raw, cwd, home, readFallbacks)
+  if (!path) return false
+  const allowed = access === 'read' ? [roots.lead, ...roots.readOnly] : [roots.lead]
+  if (allowed.some((root) => {
+    const realRoot = resolveGatePath(root, cwd, home)
+    return realRoot !== undefined && isWithin(path, realRoot)
+  })) return true
+  if (access === 'write') return false
+  const research = resolveGatePath(roots.research, cwd, home)
+  if (!research) return false
+  // Walk the canonical ancestors, not the research tree. A scratch root must be a directory.
+  for (let dir = path; dir !== research && isWithin(dir, research); dir = dirname(dir)) {
+    if (basename(dir) !== 'scratch') continue
+    try {
+      if (statSync(dir).isDirectory()) return true
+    } catch { /* No scratch directory at this path. */ }
+  }
+  return false
+}
+
+function blockCall(tool: string, why: string): GateDecision {
+  return {
+    allow: false,
+    debit: 0,
+    reason: `The Lead gate blocked \`${tool}\`. ${why}\n` +
+      'Give the work to a subagent:\n- `scout` for reads\n- `worker` for edits, builds and tests\n- `researcher` for the web\n' +
+      'Include all 7 parts of the brief from `APPEND_SYSTEM.md`. Name an output file.\n' +
+      'The user can type `/direct` to permit direct work for one prompt.',
+  }
+}
+
+export function decideGateCall(tool: string, input: { path?: unknown }, state: GateState, opts: GateOptions): GateDecision {
+  if (state.mode !== 'gated' || GATE_EXEMPT.has(tool)) return { allow: true, debit: 0, reason: undefined }
+  if (READ_TOOLS.has(tool)) {
+    if (isAllowedGatePath(input.path, 'read', opts, tool === 'read')) return { allow: true, debit: 0, reason: undefined }
+    if (state.readsUsed < opts.readBudget) return { allow: true, debit: 1, reason: undefined }
+    return blockCall(tool, 'No calls remain in the read budget. This tool needs a path in a permitted root.')
+  }
+  if (WRITE_TOOLS.has(tool)) {
+    if (isAllowedGatePath(input.path, 'write', opts)) return { allow: true, debit: 0, reason: undefined }
+    return blockCall(tool, 'This tool needs a path in `~/.pi/agent/lead/`.')
+  }
+  return blockCall(tool, 'The Lead gate does not permit this tool.')
+}
+
+function recordGateSession(agentDir: string, ctx: ExtensionContext, enabled: boolean, selectedModel = ctx.model): void {
+  try {
+    const file = ctx.sessionManager.getSessionFile()
+    if (!file) return
+    const log = join(agentDir, 'lead', 'gate-sessions.log')
+    let modelId = selectedModel ? `${selectedModel.provider}/${selectedModel.id}` : undefined
+    let crew: string
+    if (enabled) {
+      if (!modelId) return
+      // pi-subagents copies the profile into settings.json but does not save its name.
+      let worker = modelId
+      try {
+        const { subagents } = JSON.parse(readFileSync(join(agentDir, 'settings.json'), 'utf8'))
+        worker = subagents?.agentOverrides?.worker?.model ?? subagents?.defaultModel ?? modelId
+      } catch { /* Without settings the Crew uses the Lead model. */ }
+      crew = `worker=${worker}`
+    } else {
+      const prior = readFileSync(log, 'utf8').split(/\r?\n/).findLast((line) => {
+        const fields = line.split('\t')
+        return fields.length === 4 && fields[1] === file && fields.every(Boolean)
+      })
+      if (!prior) return
+      modelId ??= prior.split('\t')[2]
+      crew = 'gate=off'
+    }
+    appendFileSync(log, `${new Date().toISOString()}\t${file}\t${modelId}\t${crew}\n`)
+  } catch { /* The marker must not interrupt a session. */ }
+}
 
 export function shouldNudgeCalls(count: number, every = NUDGE_EVERY): boolean {
   return every > 0 && count > 0 && count % every === 0
@@ -70,31 +236,76 @@ export function contextNote(tokens: number): string {
   )
 }
 
-function active(ctx: any): boolean {
+function nudgeActive(ctx: ExtensionContext): boolean {
   if (process.env.PI_ORCH_NUDGE === '0') return false
   if (process.env.PI_SUBAGENT_CHILD === '1') return false
-  const provider = ctx?.model?.provider
+  const provider = ctx.model?.provider
   return Boolean(provider && PROVIDERS.has(provider))
 }
 
-export default function (pi: any) {
+export default function (pi: ExtensionAPI) {
+  const enabled = process.env.PI_LEAD_GATE === '1' && process.env.PI_SUBAGENT_CHILD !== '1'
+  const gate: GateState = { mode: enabled ? 'gated' : 'off', readsUsed: 0 }
+  const configuredBudget = Number(process.env.PI_LEAD_GATE_READS?.trim() || 3)
+  const readBudget = Number.isSafeInteger(configuredBudget) && configuredBudget >= 0 ? configuredBudget : 3
+  const home = homedir()
+  const agentDir = join(home, '.pi', 'agent')
+  const roots: GateRoots = {
+    lead: join(agentDir, 'lead'),
+    readOnly: [join(agentDir, 'sessions', '--home-user--', 'subagent-artifacts'), '/tmp/pi-subagents-uid-1000'],
+    research: join(agentDir, 'research'),
+  }
   let calls = 0
   let band = -1
   let chars = 0
   let volBand = 0
 
-  const reset = () => { calls = 0; chars = 0; volBand = 0 }
-  pi.on('session_start', () => { reset(); band = -1 })
-  pi.on('before_agent_start', (event: any) => {
-    if (event?.messageType === 'user') reset()
-    return undefined
+  const resetNotes = () => { calls = 0; chars = 0; volBand = 0 }
+  pi.on('session_start', (_event, ctx) => {
+    resetNotes()
+    band = -1
+    gate.readsUsed = 0
+    gate.mode = enabled ? 'gated' : 'off'
+    recordGateSession(agentDir, ctx, enabled)
+  })
+  pi.on('model_select', (event, ctx) => {
+    if (enabled) recordGateSession(agentDir, ctx, true, event.model)
+  })
+  pi.on('input', ({ source }) => {
+    if (!enabled || !isRealPrompt(source)) return
+    gate.readsUsed = 0
+    if (gate.mode === 'direct-armed') gate.mode = 'direct-pending'
+    else if (gate.mode === 'direct-pending') gate.mode = 'gated'
+  })
+  pi.on('before_agent_start', (event) => {
+    if (event.messageType === 'user') resetNotes()
+  })
+  pi.on('agent_end', () => {
+    if (gate.mode === 'direct-pending') gate.mode = 'gated'
+  })
+  pi.registerCommand('direct', {
+    description: 'Permit direct work through the next user prompt',
+    handler: async (_args, ctx) => {
+      if (gate.mode !== 'gated') {
+        ctx.ui.notify('The Lead gate is off.', 'info')
+        return
+      }
+      gate.mode = 'direct-armed'
+      ctx.ui.notify('The Lead gate is off until the end of the next user prompt.', 'info')
+    },
+  })
+  pi.on('tool_call', (event, ctx) => {
+    if (gate.mode !== 'gated') return
+    const decision = decideGateCall(event.toolName, event.input as { path?: unknown }, gate, { cwd: ctx.cwd, home, roots, readBudget })
+    gate.readsUsed += decision.debit
+    if (!decision.allow) return { block: true, reason: decision.reason }
   })
 
-  pi.on('tool_result', (event: any, ctx: any) => {
-    if (!active(ctx) || EXEMPT.has(event?.toolName)) return undefined
+  pi.on('tool_result', (event, ctx) => {
+    if (!nudgeActive(ctx) || EXEMPT.has(event.toolName)) return undefined
     calls += 1
     let note = ''
-    if (shouldNudgeCalls(calls)) note += callNote(calls)
+    if (gate.mode !== 'gated' && shouldNudgeCalls(calls)) note += callNote(calls)
     chars += textLength(event.content)
     if (VOLUME_STEP > 0 && Math.floor(chars / VOLUME_STEP) > volBand) {
       volBand = Math.floor(chars / VOLUME_STEP)
