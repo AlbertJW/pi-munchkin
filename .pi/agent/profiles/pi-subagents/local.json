@@ -1,0 +1,49 @@
+{
+  "subagents": {
+    "globalConcurrencyLimit": 1,
+    "agentOverrides": {
+      "claude-code": {
+        "disabled": true
+      },
+      "claude-code-writer": {
+        "disabled": true
+      },
+      "cursor-agent": {
+        "disabled": true
+      },
+      "cursor-agent-writer": {
+        "disabled": true
+      },
+      "codex-exec": {
+        "disabled": true
+      },
+      "codex-exec-writer": {
+        "disabled": true
+      },
+      "scout": {
+        "model": "llama-swap/groot-19b-a3b-q4ks-128k"
+      },
+      "researcher": {
+        "model": "llama-swap/groot-19b-a3b-q4ks-128k"
+      },
+      "evidence-auditor": {
+        "model": "llama-swap/groot-19b-a3b-q4ks-128k"
+      },
+      "worker": {
+        "model": "llama-swap/groot-19b-a3b-q4ks-128k"
+      },
+      "reviewer": {
+        "model": "llama-swap/groot-19b-a3b-q4ks-128k"
+      },
+      "quality-reviewer": {
+        "model": "llama-swap/groot-19b-a3b-q4ks-128k"
+      },
+      "oracle": {
+        "model": "llama-swap/groot-19b-a3b-q4ks-128k"
+      },
+      "delegate": {
+        "model": "llama-swap/groot-19b-a3b-q4ks-128k"
+      }
+    }
+  }
+}

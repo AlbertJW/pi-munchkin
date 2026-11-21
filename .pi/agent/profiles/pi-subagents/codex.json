@@ -1,0 +1,49 @@
+{
+  "subagents": {
+    "globalConcurrencyLimit": 20,
+    "agentOverrides": {
+      "claude-code": {
+        "disabled": true
+      },
+      "claude-code-writer": {
+        "disabled": true
+      },
+      "cursor-agent": {
+        "disabled": true
+      },
+      "cursor-agent-writer": {
+        "disabled": true
+      },
+      "codex-exec": {
+        "disabled": true
+      },
+      "codex-exec-writer": {
+        "disabled": true
+      },
+      "scout": {
+        "model": "openai-codex/gpt-6-luna"
+      },
+      "researcher": {
+        "model": "openai-codex/gpt-6-luna"
+      },
+      "evidence-auditor": {
+        "model": "openai-codex/gpt-6-luna"
+      },
+      "worker": {
+        "model": "openai-codex/gpt-6.2-sol"
+      },
+      "reviewer": {
+        "model": "openai-codex/gpt-6.2-sol"
+      },
+      "quality-reviewer": {
+        "model": "openai-codex/gpt-6.2-sol"
+      },
+      "oracle": {
+        "model": "openai-codex/gpt-6.2-sol"
+      },
+      "delegate": {
+        "model": "openai-codex/gpt-6.2-sol"
+      }
+    }
+  }
+}

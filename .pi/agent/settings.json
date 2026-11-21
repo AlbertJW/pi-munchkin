@@ -114,8 +114,33 @@
       },
       "codex-exec-writer": {
         "disabled": true
+      },
+      "scout": {
+        "model": "openai-codex/gpt-6-luna"
+      },
+      "researcher": {
+        "model": "openai-codex/gpt-6-luna"
+      },
+      "evidence-auditor": {
+        "model": "openai-codex/gpt-6-luna"
+      },
+      "worker": {
+        "model": "openai-codex/gpt-6.2-sol"
+      },
+      "reviewer": {
+        "model": "openai-codex/gpt-6.2-sol"
+      },
+      "quality-reviewer": {
+        "model": "openai-codex/gpt-6.2-sol"
+      },
+      "oracle": {
+        "model": "openai-codex/gpt-6.2-sol"
+      },
+      "delegate": {
+        "model": "openai-codex/gpt-6.2-sol"
       }
     },
-    "defaultModel": "openai-codex/gpt-6.2-sol"
+    "defaultModel": "openai-codex/gpt-6.2-sol",
+    "globalConcurrencyLimit": 20
   }
 }
