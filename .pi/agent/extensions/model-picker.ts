@@ -16,14 +16,16 @@
 // Cooldown failover uses each Crew role's effective model.
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { resolveCrewModel } from './delegation-nudge.ts'
 import { DynamicBorder } from '@earendil-works/pi-coding-agent'
 import { Container, Text, fuzzyFilter, matchesKey, truncateToWidth } from '@earendil-works/pi-tui'
 
 const PREFS = process.env.PI_MODEL_PREFS || join(homedir(), '.pi', 'agent', 'model-prefs.json')
 const MAX_VISIBLE = 14
 const CREW_REVIEWERS = new Set(['reviewer', 'quality-reviewer', 'evidence-auditor'])
-const CREW_ROLES = new Set(['scout', 'researcher', 'worker', 'oracle', 'delegate', ...CREW_REVIEWERS])
+const CREW_REVIEW_STATUS = 'The Crew profile controls reviews.'
+const leadPilotActive = () => process.env.PI_LEAD_GATE === '1' && process.env.PI_SUBAGENT_CHILD !== '1'
 const FAILURE = /\b429\b|rate.?limit|quota|usage limit|hit your .*limit|limit reached|overloaded|exceeded|not found|unknown model|no api key|authenticat|unavailable/i
 
 const DEFAULTS = {
@@ -138,9 +140,9 @@ function limitProvider(text) {
   if (/Claude|Anthropic/i.test(text)) return 'claude-bridge'
   return undefined
 }
-type CrewSettings = { defaultModel?: string; agentOverrides?: Record<string, { model?: string }> }
+type SubagentSettings = { defaultModel?: string }
 
-function readSubagentSettings(): CrewSettings | undefined {
+function readSubagentSettings(): SubagentSettings | undefined {
   try {
     return JSON.parse(readFileSync(join(homedir(), '.pi', 'agent', 'settings.json'), 'utf8')).subagents
   } catch {
@@ -148,10 +150,6 @@ function readSubagentSettings(): CrewSettings | undefined {
   }
 }
 
-function crewLaunchModel(settings: CrewSettings | undefined, role: string, explicit: string | undefined, parent: string | undefined): string {
-  const ref = explicit || settings?.agentOverrides?.[role]?.model || settings?.defaultModel
-  return ref && ref !== 'inherit' ? ref : (parent || '')
-}
 // A model on a plan that has run out -> the failover model, if that plan is not out too.
 function failoverFor(ctx, prefs, ref) {
   const p = providerOf(ref)
@@ -191,6 +189,7 @@ function statusText(ctx, prefs) {
 // The picker. mode "model" switches the session model; mode "reviewer" returns a reviewer choice.
 async function pick(ctx, mode, initial) {
   const prefs = loadPrefs()
+  const showReviewer = mode === 'reviewer' || !leadPilotActive()
   return ctx.ui.custom((tui, theme, keybindings, done) => {
     let query = initial || ''
     let selected = 0
@@ -241,10 +240,11 @@ async function pick(ctx, mode, initial) {
     const render = (width) => {
       const lines = []
       const title = mode === 'reviewer' ? 'Reviewer for work reviews' : 'Models'
-      lines.push(theme.fg('accent', theme.bold(` ${title}`)) + theme.fg('muted', '   ★ pinned  ● current  ◆ reviewer'))
+      const legend = '   ★ pinned  ● current' + (showReviewer ? '  ◆ reviewer' : '')
+      lines.push(theme.fg('accent', theme.bold(` ${title}`)) + theme.fg('muted', legend))
       lines.push(theme.fg('muted', ' Search: ') + query + theme.fg('accent', '▏'))
       lines.push('')
-      const reviewerRef = reviewer.mode === 'fixed' ? reviewer.model : resolveReviewer(ctx, prefs, ctx.model).ref
+      const reviewerRef = showReviewer ? (reviewer.mode === 'fixed' ? reviewer.model : resolveReviewer(ctx, prefs, ctx.model).ref) : undefined
       const start = Math.max(0, Math.min(selected - Math.floor(MAX_VISIBLE / 2), items.length - MAX_VISIBLE))
       const end = Math.min(items.length, start + MAX_VISIBLE)
       let lastPinned = null
@@ -258,7 +258,7 @@ async function pick(ctx, mode, initial) {
           const on = reviewer.mode === it.kind
           text = (on ? theme.fg('accent', '◆ ') : '  ') + it.label
         } else {
-          const marks = (it.pinned ? theme.fg('warning', '★') : ' ') + (it.ref === current ? theme.fg('success', '●') : ' ') + (it.ref === reviewerRef ? theme.fg('accent', '◆') : ' ')
+          const marks = (it.pinned ? theme.fg('warning', '★') : ' ') + (it.ref === current ? theme.fg('success', '●') : ' ') + (showReviewer ? (it.ref === reviewerRef ? theme.fg('accent', '◆') : ' ') : '')
           text = `${marks} ${it.model.id} ${theme.fg('muted', `[${it.model.provider}]`)}`
         }
         lines.push(truncateToWidth(cursor + (i === selected ? theme.bold(text) : text), width))
@@ -268,7 +268,7 @@ async function pick(ctx, mode, initial) {
       lines.push('')
       if (message) lines.push(truncateToWidth(theme.fg('success', ' ' + message), width))
       const enter = mode === 'reviewer' ? 'enter set reviewer' : 'enter switch model'
-      const extra = mode === 'reviewer' ? '' : ' · alt+r make reviewer'
+      const extra = mode === 'model' && showReviewer ? ' · alt+r make reviewer' : ''
       lines.push(truncateToWidth(theme.fg('dim', ` ${enter} · tab pin/unpin · alt+↑/↓ move pin${extra} · esc close`), width))
       return [...new DynamicBorder((s) => theme.fg('accent', s)).render(width), ...lines, ...new DynamicBorder((s) => theme.fg('accent', s)).render(width)]
     }
@@ -326,7 +326,7 @@ async function pick(ctx, mode, initial) {
           if (!query) selected = Math.max(0, items.findIndex((i) => i.ref === keep))
           return
         }
-        if (mode === 'model' && matchesKey(data, 'alt+r')) {
+        if (mode === 'model' && showReviewer && matchesKey(data, 'alt+r')) {
           const it = items[selected]
           if (!it || it.kind !== 'model') return
           prefs.reviewer = { mode: 'fixed', model: it.ref }
@@ -360,7 +360,7 @@ export default function (pi) {
 
   const updateStatus = (ctx) => {
     try {
-      if (ctx?.hasUI !== false) ctx.ui.setStatus('reviewer', statusText(ctx, loadPrefs()))
+      if (ctx?.hasUI !== false) ctx.ui.setStatus('reviewer', leadPilotActive() ? CREW_REVIEW_STATUS : statusText(ctx, loadPrefs()))
     } catch {}
   }
 
@@ -368,7 +368,9 @@ export default function (pi) {
   pi.on('model_select', async (_e, ctx) => updateStatus(ctx))
 
   pi.registerCommand('models', {
-    description: 'Pick a model, with pinned favourites first (tab pins, alt+r makes it the reviewer)',
+    description: leadPilotActive()
+      ? `Pick a model, with pinned favourites first (tab pins). ${CREW_REVIEW_STATUS}`
+      : 'Pick a model, with pinned favourites first (tab pins, alt+r makes it the reviewer)',
     handler: async (args, ctx) => {
       const choice = await pick(ctx, 'model', (args || '').trim())
       updateStatus(ctx)
@@ -380,10 +382,13 @@ export default function (pi) {
   })
 
   pi.registerCommand('reviewer', {
-    description: 'Choose the model that reviews work: auto (other vendor), same, or a fixed model',
+    description: leadPilotActive()
+      ? CREW_REVIEW_STATUS
+      : 'Choose the model that reviews work: auto (other vendor), same, or a fixed model',
     handler: async (args, ctx) => {
-      const prefs = loadPrefs()
       const arg = (args || '').trim()
+      if (leadPilotActive() && arg !== 'clear') return ctx.ui.notify(CREW_REVIEW_STATUS, 'info')
+      const prefs = loadPrefs()
       let choice
       if (arg === 'auto' || arg === 'same') choice = { kind: arg }
       else if (arg === 'clear') {
@@ -413,20 +418,29 @@ export default function (pi) {
     if (event.toolName !== 'subagent' || !event.input) return undefined
     const prefs = loadPrefs()
     const agents = new Set(prefs.reviewerAgents || [])
-    const leadPilot = process.env.PI_LEAD_GATE === '1' && process.env.PI_SUBAGENT_CHILD !== '1'
-    const crewSettings = leadPilot ? readSubagentSettings() : undefined
-    const targets = [event.input, ...(Array.isArray(event.input.tasks) ? event.input.tasks : []), ...(Array.isArray(event.input.chain) ? event.input.chain : [])]
-    const { ref, why, skipped } = resolveReviewer(ctx, prefs, ctx.model)
+    const leadPilot = leadPilotActive()
+    let params = event.input
+    if (leadPilot) {
+      try {
+        const { flattenSubagentToolOptions } = await import('../npm/node_modules/pi-subagents/src/extension/subagent-options.js')
+        const { loadConfig } = await import('../npm/node_modules/pi-subagents/src/extension/config.js')
+        const { resolveDisabledFeatureSurface } = await import('../npm/node_modules/pi-subagents/src/shared/disabled-features.js')
+        params = flattenSubagentToolOptions(event.input, resolveDisabledFeatureSurface(loadConfig()))
+      } catch { return undefined }
+    }
+    const targets = [event.input, ...(Array.isArray(params.tasks) ? params.tasks : []), ...(Array.isArray(params.chain) ? params.chain : [])]
+    const reviewer = leadPilot ? undefined : resolveReviewer(ctx, prefs, ctx.model)
     const parent = ctx.model ? keyOf(ctx.model) : undefined
     for (const t of targets) {
       if (!t || typeof t !== 'object' || (leadPilot && !t.agent)) continue
-      const crewRole = leadPilot && CREW_ROLES.has(t.agent)
-      if (crewRole && CREW_REVIEWERS.has(t.agent) && t.model === 'inherit') delete t.model
-      if (crewRole || !agents.has(t.agent)) {
+      if (leadPilot && (CREW_REVIEWERS.has(t.agent) || agents.has(t.agent)) && t.model === 'inherit') delete t.model
+      if (leadPilot || !agents.has(t.agent)) {
         // Move off the effective model's plan if it has run out.
-        const model = crewRole
-          ? crewLaunchModel(crewSettings, t.agent, t.model, parent)
+        const cwd = leadPilot ? t.cwd ?? params.cwd : undefined
+        const model = leadPilot
+          ? await resolveCrewModel(ctx, t.agent, ctx.model, t.model, typeof cwd === 'string' ? resolve(ctx.cwd, cwd) : ctx.cwd, params.agentScope)
           : (t.model && t.model !== 'inherit' ? t.model : t.model === 'inherit' ? (parent || '') : readSubagentSettings()?.defaultModel || parent || '')
+        if (leadPilot && !model) continue
         const [base, thinking] = String(model).split(':')
         const f = base && failoverFor(ctx, prefs, base)
         if (f) {
@@ -436,6 +450,7 @@ export default function (pi) {
         continue
       }
       if (t.model && t.model !== 'inherit') continue
+      const { ref, why, skipped } = reviewer!
       if (!ref) {
         // Same-model review: pin "inherit" so subagents.defaultModel (the worker default) cannot claim the reviewer.
         t.model = 'inherit'
@@ -458,7 +473,11 @@ export default function (pi) {
     const note = routed.get(event.toolCallId)
     routed.delete(event.toolCallId)
     if (!note || rewritten.has(event.toolCallId)) return undefined
-    return { content: [...(event.content || []), { type: 'text', text: `\n\n[model-picker] ${note}.` }] }
+    return {
+      content: [...(event.content || []), { type: 'text', text: `\n\n[model-picker] ${note}.` }],
+      details: event.details,
+      ...(event.structuredContent !== undefined ? { structuredContent: event.structuredContent } : {}),
+    }
   })
 
   // Main session: when the session's plan runs out, switch to the failover model, continue, and switch back
@@ -522,6 +541,10 @@ export default function (pi) {
         `${clock(until)}. In your final answer, say that the review used the same model because ${short(info.ref)} was not available.`
       if (ctx) updateStatus(ctx)
     } else note = `\n\n[model-picker] ${info.ref} did the review (${info.why}).`
-    return { content: [...(event.content || []), { type: 'text', text: note }] }
+    return {
+      content: [...(event.content || []), { type: 'text', text: note }],
+      details: event.details,
+      ...(event.structuredContent !== undefined ? { structuredContent: event.structuredContent } : {}),
+    }
   })
 }

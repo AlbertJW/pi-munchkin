@@ -168,6 +168,7 @@ export default function (pi) {
   const before = new Map()
   pi.on('session_start', () => before.clear())
   pi.on('session_shutdown', () => before.clear())
+  pi.on('agent_settled', () => before.clear())
 
   pi.on('tool_call', async (event, ctx) => {
     const command = commandFor(event)
@@ -232,6 +233,10 @@ export default function (pi) {
       `\n\n[local-gpu-guard] This command unloaded your own model (${ctx.model.id}) from the local router` +
       (now.length ? `. Now ${now.join(', ')} is loaded` : '') +
       `. The next turn needs a cold reload with no prompt cache. Do not run this type of command again in this session.`
-    return { content: [...(event.content || []), { type: 'text', text: note }] }
+    return {
+      content: [...(event.content || []), { type: 'text', text: note }],
+      details: event.details,
+      ...(event.structuredContent !== undefined ? { structuredContent: event.structuredContent } : {}),
+    }
   })
 }
