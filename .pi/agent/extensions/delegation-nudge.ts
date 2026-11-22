@@ -11,15 +11,14 @@
 // PI_ORCH_PROVIDERS selects providers for the notes (default: claude-bridge). PI_ORCH_NUDGE=0
 // disables the notes. Thresholds: PI_ORCH_NUDGE_EVERY, PI_ORCH_VOLUME_STEP,
 // PI_ORCH_CONTEXT_START, PI_ORCH_CONTEXT_STEP.
-// Only interactive or RPC input resets the gate's read budget. The old notes
+// Only interactive or RPC prompts that start a run reset the gate's read budget. The old notes
 // reset for all user messages that start a run, including idle subagent wakes.
 
-import type { ExtensionAPI, ExtensionContext, InputEvent } from '../npm/node_modules/@earendil-works/pi-coding-agent/dist/index.js'
-import { resolveReadPath } from '../npm/node_modules/@earendil-works/pi-coding-agent/dist/core/tools/path-utils.js'
-import { normalizePath } from '../npm/node_modules/@earendil-works/pi-coding-agent/dist/utils/paths.js'
-import { appendFileSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import type { ExtensionAPI, ExtensionContext, InputEvent } from '@earendil-works/pi-coding-agent'
+import { appendFileSync, existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const PROVIDERS = new Set(
   String(process.env.PI_ORCH_PROVIDERS || 'claude-bridge').split(',').map((s) => s.trim()).filter(Boolean),
@@ -96,22 +95,41 @@ function isWithin(path: string, root: string): boolean {
   return suffix !== '..' && !suffix.startsWith(`..${sep}`) && !isAbsolute(suffix)
 }
 
+// Pi 1.6.0 dist/utils/paths.js:6,90–127, with the options used by dist/core/tools/path-utils.js:35–43.
+export function normalizeToolPath(input: string, expandTilde: boolean, home = homedir()): string {
+  let path = input.replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ')
+  if (path.startsWith('@')) path = path.slice(1)
+  const windows = process.platform === 'win32'
+  if (windows && !path.includes('\\')) {
+    const drive = path.match(/^\/(?:mnt\/|cygdrive\/)?([a-z])(?:\/(.*))?$/i)
+    if (drive) path = `${drive[1].toUpperCase()}:\\${drive[2]?.replaceAll('/', '\\') ?? ''}`
+  }
+  if (expandTilde) {
+    if (path === '~') return home
+    if (path.startsWith('~/') || (windows && path.startsWith('~\\'))) return join(home, path.slice(2))
+  }
+  return path.startsWith('file://') ? fileURLToPath(path) : path
+}
+
+// Pi 1.6.0 dist/core/tools/path-utils.js:4–25,42–71. Omit cwd normalization: ctx.cwd is already absolute.
+export function resolveToolReadPath(input: string, cwd: string, home = homedir()): string {
+  const resolved = resolve(cwd, normalizeToolPath(input, true, home))
+  const nfd = resolved.normalize('NFD')
+  return [resolved, resolved.replace(/ (AM|PM)\./gi, '\u202F$1.'), nfd,
+    resolved.replaceAll("'", '\u2019'), nfd.replaceAll("'", '\u2019')].find(existsSync) ?? resolved
+}
+
 function resolveToolPath(raw: string, cwd: string, home: string, readFallbacks: boolean): string | undefined {
   try {
     // URL parsing removes dot segments, so check the URL spelling before Pi decodes it.
     const url = raw.startsWith('@') ? raw.slice(1) : raw
     if (url.startsWith('file://') && hasParentSegment(decodeURIComponent(url.split(/[?#]/, 1)[0]).replaceAll('\\', '/'))) return undefined
-    const normalized = normalizePath(raw, { normalizeUnicodeSpaces: true, stripAtPrefix: true, expandTilde: false })
+    const normalized = normalizeToolPath(raw, false, home)
     if (hasParentSegment(normalized)) return undefined
     const rawPath = resolveGatePath(raw, cwd, home)
-    const toolPath = resolveGatePath(normalized, cwd, home)
+    const toolPath = resolveGatePath(normalizeToolPath(raw, true, home), cwd, home)
     if (!rawPath || rawPath !== toolPath) return undefined
-    if (readFallbacks) {
-      const effectiveInput = home !== homedir() && (normalized === '~' || normalized.startsWith('~/'))
-        ? home + normalized.slice(1) : raw
-      const readPath = resolveReadPath(effectiveInput, cwd)
-      if (resolveGatePath(readPath, cwd, home) !== rawPath) return undefined
-    }
+    if (readFallbacks && resolveGatePath(resolveToolReadPath(raw, cwd, home), cwd, home) !== rawPath) return undefined
     return rawPath
   } catch { return undefined }
 }
@@ -121,6 +139,13 @@ export function isAllowedGatePath(raw: unknown, access: 'read' | 'write', opts: 
   const { cwd, home, roots } = opts
   const path = resolveToolPath(raw, cwd, home, readFallbacks)
   if (!path) return false
+  try {
+    const target = statSync(path)
+    // Directory link counts include subdirectories, not writable aliases.
+    if (!target.isDirectory() && target.nlink > 1) return false
+  } catch (error) {
+    if (!isMissing(error)) return false
+  }
   const allowed = access === 'read' ? [roots.lead, ...roots.readOnly] : [roots.lead]
   if (allowed.some((root) => {
     const realRoot = resolveGatePath(root, cwd, home)
@@ -150,8 +175,11 @@ function blockCall(tool: string, why: string): GateDecision {
   }
 }
 
-export function decideGateCall(tool: string, input: { path?: unknown }, state: GateState, opts: GateOptions): GateDecision {
-  if (state.mode !== 'gated' || GATE_EXEMPT.has(tool)) return { allow: true, debit: 0, reason: undefined }
+export function decideGateCall(tool: string, input: Record<string, unknown>, state: GateState, opts: GateOptions): GateDecision {
+  if (state.mode !== 'gated') return { allow: true, debit: 0, reason: undefined }
+  // SoL-Pi action-fusion/index.ts:93–110,133–145 exposes one fused command field: then_run.
+  if (Object.hasOwn(input, 'then_run')) return blockCall(tool, 'Give the build or test to a worker. Do not use `then_run`.')
+  if (GATE_EXEMPT.has(tool)) return { allow: true, debit: 0, reason: undefined }
   if (READ_TOOLS.has(tool)) {
     if (isAllowedGatePath(input.path, 'read', opts, tool === 'read')) return { allow: true, debit: 0, reason: undefined }
     if (state.readsUsed < opts.readBudget) return { allow: true, debit: 1, reason: undefined }
@@ -164,7 +192,23 @@ export function decideGateCall(tool: string, input: { path?: unknown }, state: G
   return blockCall(tool, 'The Lead gate does not permit this tool.')
 }
 
-function recordGateSession(agentDir: string, ctx: ExtensionContext, enabled: boolean, selectedModel = ctx.model): void {
+export async function resolveCrewModel(
+  ctx: ExtensionContext, role: string, selectedModel = ctx.model, explicit?: string, cwd = ctx.cwd, scope?: string,
+): Promise<string | undefined> {
+  try {
+    const { discoverAgents, resolveAgentName } = await import('../npm/node_modules/pi-subagents/src/agents/agents.js')
+    const { resolveExecutionAgentScope } = await import('../npm/node_modules/pi-subagents/src/agents/agent-scope.js')
+    const { resolveEffectiveSubagentModel } = await import('../npm/node_modules/pi-subagents/src/runs/shared/model-resolution.js')
+    const { toModelInfo } = await import('../npm/node_modules/pi-subagents/src/shared/model-info.js')
+    const discovered = discoverAgents(cwd, resolveExecutionAgentScope(scope), selectedModel?.provider, { projectTrusted: ctx.isProjectTrusted() })
+    const { agent } = resolveAgentName(role, discovered.agents)
+    if (!agent) return undefined
+    return resolveEffectiveSubagentModel(explicit, agent.model, selectedModel,
+      ctx.modelRegistry.getAvailable().map(toModelInfo), agent.modelProvider ?? selectedModel?.provider)
+  } catch { return undefined }
+}
+
+async function recordGateSession(agentDir: string, ctx: ExtensionContext, enabled: boolean, selectedModel = ctx.model): Promise<void> {
   try {
     const file = ctx.sessionManager.getSessionFile()
     if (!file) return
@@ -174,12 +218,7 @@ function recordGateSession(agentDir: string, ctx: ExtensionContext, enabled: boo
     if (enabled) {
       if (!modelId) return
       // pi-subagents copies the profile into settings.json but does not save its name.
-      let worker = modelId
-      try {
-        const { subagents } = JSON.parse(readFileSync(join(agentDir, 'settings.json'), 'utf8'))
-        worker = subagents?.agentOverrides?.worker?.model ?? subagents?.defaultModel ?? modelId
-      } catch { /* Without settings the Crew uses the Lead model. */ }
-      crew = `worker=${worker}`
+      crew = `worker=${await resolveCrewModel(ctx, 'worker', selectedModel) ?? 'unknown'}`
     } else {
       const prior = readFileSync(log, 'utf8').split(/\r?\n/).findLast((line) => {
         const fields = line.split('\t')
@@ -260,43 +299,66 @@ export default function (pi: ExtensionAPI) {
   let chars = 0
   let volBand = 0
 
+  let inputsSinceRunBoundary = 0
+  let pendingReal = false
+  let stagedReal = false
+  const clearRunInput = () => {
+    inputsSinceRunBoundary = 0
+    pendingReal = false
+    stagedReal = false
+  }
   const resetNotes = () => { calls = 0; chars = 0; volBand = 0 }
   pi.on('session_start', (_event, ctx) => {
     resetNotes()
     band = -1
     gate.readsUsed = 0
     gate.mode = enabled ? 'gated' : 'off'
-    recordGateSession(agentDir, ctx, enabled)
+    clearRunInput()
+    return recordGateSession(agentDir, ctx, enabled)
   })
   pi.on('model_select', (event, ctx) => {
-    if (enabled) recordGateSession(agentDir, ctx, true, event.model)
+    if (enabled) return recordGateSession(agentDir, ctx, true, event.model)
   })
-  pi.on('input', ({ source }) => {
-    if (!enabled || !isRealPrompt(source)) return
+  pi.on('input', ({ source, streamingBehavior }, ctx) => {
+    if (!enabled) return
+    stagedReal = false
+    // Pi 1.6.0 cannot link overlapping input events to the run that starts.
+    inputsSinceRunBoundary += 1
+    pendingReal = inputsSinceRunBoundary === 1 && isRealPrompt(source) && !streamingBehavior && ctx.isIdle()
+  })
+  pi.on('before_agent_start', (event) => {
+    // Image normalization can still reject the run after this hook.
+    stagedReal = event.messageType === 'user' && pendingReal
+    pendingReal = false
+    if (event.messageType === 'user') resetNotes()
+  })
+  pi.on('agent_start', () => {
+    const admittedReal = stagedReal
+    clearRunInput()
+    if (!admittedReal) return
     gate.readsUsed = 0
     if (gate.mode === 'direct-armed') gate.mode = 'direct-pending'
     else if (gate.mode === 'direct-pending') gate.mode = 'gated'
   })
-  pi.on('before_agent_start', (event) => {
-    if (event.messageType === 'user') resetNotes()
-  })
-  pi.on('agent_end', () => {
+  pi.on('agent_settled', () => {
+    clearRunInput()
     if (gate.mode === 'direct-pending') gate.mode = 'gated'
   })
   pi.registerCommand('direct', {
     description: 'Permit direct work through the next user prompt',
     handler: async (_args, ctx) => {
+      if (!ctx.hasUI) process.stderr.write('The `/direct` command has no effect on the next Pi invocation.\n')
       if (gate.mode !== 'gated') {
-        ctx.ui.notify('The Lead gate is off.', 'info')
+        if (ctx.hasUI) ctx.ui.notify('The Lead gate is off.', 'info')
         return
       }
       gate.mode = 'direct-armed'
-      ctx.ui.notify('The Lead gate is off until the end of the next user prompt.', 'info')
+      if (ctx.hasUI) ctx.ui.notify('The Lead gate is off until the end of the next user prompt.', 'info')
     },
   })
   pi.on('tool_call', (event, ctx) => {
     if (gate.mode !== 'gated') return
-    const decision = decideGateCall(event.toolName, event.input as { path?: unknown }, gate, { cwd: ctx.cwd, home, roots, readBudget })
+    const decision = decideGateCall(event.toolName, event.input, gate, { cwd: ctx.cwd, home, roots, readBudget })
     gate.readsUsed += decision.debit
     if (!decision.allow) return { block: true, reason: decision.reason }
   })
