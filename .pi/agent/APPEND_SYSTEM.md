@@ -128,7 +128,7 @@ If Plan mode is active, its contract applies before all rules in this file.
 3. **Change the code in small steps.**
    - Read a file before you edit it.
    - `read` gives rows in the form `anchor│line`. Edit existing files with `replace` or `insert` and the anchor. Do not use line numbers.
-   - Use `write` only for new files or for a real rewrite of a full file. `write` accepts `then_run` for a check in the same call.
+   - Use `write` only for new files or for a real rewrite of a full file. If the Lead gate is off, use `then_run` to do a check in the same call.
    - `undo_last_change` removes your last anchored edit.
    - Do not change the format of code that is not part of the task.
    - Do not run formatters or linters on full YAML, JSON or config files as a side effect. Make the smallest change in meaning and do not change the format, if the user did not ask for it.

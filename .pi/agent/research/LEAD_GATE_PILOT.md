@@ -30,6 +30,30 @@ The local backend has one generation slot (`-np 1`).
 **Caution:** Give a local Crew short briefs with numbered steps and a check command.
 Local models are not reliable in long tool loops.
 
+## Use the gate
+
+The gate blocks `then_run` on all tools. Give the build or test to a worker.
+The gate blocks changes to files with more than one hard link.
+A direct read of such a file uses the read budget, also in a permitted root.
+
+A user or RPC prompt resets the read budget if it is the only input and starts a run from idle.
+A prompt that Pi rejects or an extension handles does not reset the budget or consume `/direct`.
+An extension message does not reset the budget or consume `/direct`.
+
+Send one prompt at a time. Wait for Pi to finish the run before you send the next prompt.
+Pi starts a new input count when a run starts or ends.
+If Pi counts more than one input before a run starts, that start does not reset the budget or change `/direct`.
+
+`/direct` turns the gate off through the end of the next run that starts from one user or RPC input.
+The gate stays off for retries and other automatic steps of that run.
+A prompt from the queue does not reset the budget, consume `/direct`, or end the bypass.
+The gate stays off while `/direct` is active.
+In print mode, `/direct` has no effect on the next Pi invocation.
+
+The Crew profile controls reviews. `/reviewer` shows this in a pilot session.
+The model picker checks the effective role model before it changes a model because of a plan limit.
+If it cannot get the role model, it does not change the model.
+
 ## Add a Crew profile
 
 1. Copy an existing profile to `~/.pi/agent/profiles/pi-subagents/<name>.json`.
@@ -58,7 +82,9 @@ Use one row for each incident. Use `lost the thread` or `the gate stopped useful
 The gate writes a marker to `~/.pi/agent/lead/gate-sessions.log` when a saved session starts or resumes with the gate on.
 A Lead model change also writes a marker.
 Each marker has a UTC time, a session file path, the Lead model and the Crew label, with tabs between fields.
-With the gate on, the Crew label is the profile name or `worker=<model>` if the profile name is not available.
+
+With the gate on, the Crew label is `worker=<model>`. The marker uses the effective worker model.
+If the gate cannot get that model, the label is `worker=unknown`.
 The three pilot profiles have different worker models.
 If a session starts with the gate off and its file is in the log, Pi writes `gate=off` in the Crew field.
 
