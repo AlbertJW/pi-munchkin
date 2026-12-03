@@ -200,6 +200,42 @@
             "xhigh": "high",
             "max": "high"
           }
+        },
+        {
+          "id": "minicpm5-15b-a25b-q4km-128k",
+          "name": "MiniCPM5 15B-A2.5B 128K",
+          "samplingParams": {
+            "temperature": 1.0,
+            "top_p": 0.95,
+            "min_p": 0,
+            "presence_penalty": 0,
+            "repeat_penalty": 1.0,
+            "top_k": 40
+          },
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "contextWindow": 131072,
+          "maxTokens": 16384,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "compat": {
+            "supportsReasoningEffort": true
+          },
+          "thinkingLevelMap": {
+            "off": "none",
+            "minimal": "low",
+            "low": "low",
+            "medium": "high",
+            "high": "high",
+            "xhigh": "high",
+            "max": "high"
+          }
         }
       ]
     },
