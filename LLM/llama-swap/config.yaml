@@ -233,17 +233,18 @@ models:
       client_thinking_level_map:
         medium: high
 
-  swift-inkling2-iq3s-128k:
-    name: Swift-Inkling-2 128K
-    description: Swift-Inkling-2 GSQ-RCO-IQ3_S, 128K, q4_0 KV, DSpark, vision
+  swift-inkling2-iq3s-64k:
+    name: Swift-Inkling-2 64K
+    description: Swift-Inkling-2 GSQ-RCO-IQ3_S, 64K, q8_0 KV, DSpark, vision
     aliases:
     - swift-inkling2
+    - swift-inkling2-iq3s-128k
     ttl: 3600
     concurrencyLimit: 4
     checkEndpoint: /health
-    cmd: ${server} --host 127.0.0.1 --port ${PORT} --device CUDA0,CUDA1 -sm layer -ts 0.30,0.70 --fit off -ngl 99 -t 8 -tb 8 -c 131072
+    cmd: ${server} --host 127.0.0.1 --port ${PORT} --device CUDA0,CUDA1 -sm layer -ts 0.30,0.70 --fit off -ngl 99 -t 8 -tb 8 -c 65536
       -np 1 -b 512 -ub 256 --cache-ram 4096 --cache-prompt --no-cache-idle-slots --load-mode dio -m ~/LLM/models/swift-inkling2/Swift-Inkling-2-GSQ-RCO-IQ3_S.gguf
-      --alias swift-inkling2-iq3s-128k --jinja --no-ui -fa on -ctk q4_0 -ctv q4_0 --reasoning-format deepseek --reasoning-preserve --temp
+      --alias swift-inkling2-iq3s-64k --jinja --no-ui -fa on -ctk q8_0 -ctv q8_0 --reasoning-format deepseek --reasoning-preserve --temp
       1.0 --top-p 0.95 --min-p 0 --top-k 20 --mmproj ~/LLM/models/swift-inkling2/mmproj-Inkling-2-Mini-BF16.gguf --mmproj-device
       none -md ~/LLM/models/swift-inkling2/dspark-Inkling-2-Mini-Q8_0.gguf -ngld 99 -ctkd q8_0 -ctvd q8_0 --spec-draft-n-max
       4 --spec-draft-p-min 0 --spec-type draft-dspark -devd CUDA1
@@ -254,18 +255,18 @@ models:
       out:
       - text
       tools: true
-      context: 131072
+      context: 65536
     metadata:
       engine: llama.cpp
-      context_length: 131072
+      context_length: 65536
       quantization: GSQ-RCO-IQ3_S
-      kv_precision: q4_0
+      kv_precision: q8_0
       client_max_tokens: 16384
       max_output_tokens: 16384
       reasoning: true
       tool_calling: true
       speculative_decoding: DSpark draft, n-max 4, draft Q8_0 KV on CUDA1
-      measured: 2026-12-03, b12963, 153.98/21.51 tok/s pp/tg at 4K (median x3), 140.62/19.70 tok/s at ~32K, 256 decode tokens
+      measured: 2026-12-03, b12963, 152.10/12.42 tok/s pp/tg at 4K (x2), 137.20/15.87 tok/s at ~32K, 256 decode tokens
       client_thinking_level_map:
         minimal: minimal
         medium: medium

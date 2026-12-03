@@ -238,8 +238,8 @@
           }
         },
         {
-          "id": "swift-inkling2-iq3s-128k",
-          "name": "Swift-Inkling-2 128K",
+          "id": "swift-inkling2-iq3s-64k",
+          "name": "Swift-Inkling-2 64K",
           "samplingParams": {
             "temperature": 1.0,
             "top_p": 0.95,
@@ -253,7 +253,7 @@
             "text",
             "image"
           ],
-          "contextWindow": 131072,
+          "contextWindow": 65536,
           "maxTokens": 16384,
           "cost": {
             "input": 0,
