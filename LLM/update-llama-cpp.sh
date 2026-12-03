@@ -17,8 +17,8 @@ LOCAL_PATCHES=(
   "${REQUIRED_TOOL_PATCH:-$BASE_DIR/patches/llama.cpp-required-tool-call.patch}"
   "${NAMED_TOOL_PATCH:-$BASE_DIR/patches/llama.cpp-openai-named-tool.patch}"
 )
-# b12613 (2026-11-21), for Inkling 2 Mini; previous pin b12490 (ad9d9e8f5).
-RUNTIME_REV="${RUNTIME_REV:-362ac929749d56e433878585a8506f24968698b4}"
+# v1.1.0 (2026-11-26); previous pin b12613 (362ac9297).
+RUNTIME_REV="${RUNTIME_REV:-171527522610996f5f0acf12334e185156ca8f44}"
 RUNTIME_REMOTE="${RUNTIME_REMOTE:-https://github.com/ggml-org/llama.cpp.git}"
 
 NO_DEPS=0
