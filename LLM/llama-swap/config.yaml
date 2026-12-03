@@ -200,7 +200,7 @@ models:
 
   minicpm5-15b-a25b-q4km-128k:
     name: MiniCPM5 15B-A2.5B 128K
-    description: MiniCPM5 15B-A2.5B Q4_K_M, 128K, q8_0 KV, DSpark
+    description: MiniCPM5 15B-A2.5B Q4_K_M, 128K, f16 KV, no draft
     aliases:
     - minicpm5
     ttl: 3600
@@ -208,9 +208,8 @@ models:
     checkEndpoint: /health
     cmd: ${server} --host 127.0.0.1 --port ${PORT} --device CUDA0,CUDA1 -sm layer -ts 0.54,0.46 --fit off -ngl 99 -t 8 -tb 8 -c 131072
       -np 1 -b 2048 -ub 256 --cache-ram 4096 --cache-prompt --no-cache-idle-slots --load-mode dio -m ~/LLM/models/minicpm5/MiniCPM5-15B-A2.5B-Q4_K_M.gguf
-      --alias minicpm5-15b-a25b-q4km-128k --jinja --no-ui -fa on -ctk q8_0 -ctv q8_0 --reasoning-format deepseek --reasoning-preserve
-      --temp 1.0 --top-p 0.95 --min-p 0 --no-mmproj -md ~/LLM/models/minicpm5/MiniCPM5-15B-A2.5B-DSpark.gguf -ngld 99
-      -ctkd q8_0 -ctvd q8_0 --spec-draft-n-max 7 --spec-draft-p-min 0 --spec-type draft-dspark
+      --alias minicpm5-15b-a25b-q4km-128k --jinja --no-ui -fa on -ctk f16 -ctv f16 --reasoning-format deepseek --reasoning-preserve
+      --temp 1.0 --top-p 0.95 --min-p 0 --no-mmproj
     capabilities:
       in:
       - text
@@ -222,13 +221,13 @@ models:
       engine: llama.cpp
       context_length: 131072
       quantization: Q4_K_M
-      kv_precision: q8_0
+      kv_precision: f16
       client_max_tokens: 16384
       max_output_tokens: 16384
       reasoning: true
       tool_calling: true
-      speculative_decoding: DSpark draft, n-max 7, draft Q8_0 KV
-      measured: '2026-12-03, b12963, fixed ~4K prompt and 256 decode tokens: 911.15 tok/s prefill, 75.12 tok/s decode (tuning)'
+      speculative_decoding: disabled
+      measured: 2026-12-03, b12963, 1086.98/59.99 tok/s pp/tg at 4K (x1), 482.55/40.20 tok/s at ~32K, 256 decode tokens
       client_sampling:
         top_k: 40
       client_thinking_level_map:
