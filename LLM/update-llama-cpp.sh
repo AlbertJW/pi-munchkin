@@ -17,8 +17,8 @@ LOCAL_PATCHES=(
   "${REQUIRED_TOOL_PATCH:-$BASE_DIR/patches/llama.cpp-required-tool-call.patch}"
   "${NAMED_TOOL_PATCH:-$BASE_DIR/patches/llama.cpp-openai-named-tool.patch}"
 )
-# v1.1.0 (2026-11-26); previous pin b12613 (362ac9297).
-RUNTIME_REV="${RUNTIME_REV:-171527522610996f5f0acf12334e185156ca8f44}"
+# b12963 (2026-12-03); previous pin v1.1.0 (171527522).
+RUNTIME_REV="${RUNTIME_REV:-debcc4d99206ddf15a21d9be636c39f2b0c2e5a7}"
 RUNTIME_REMOTE="${RUNTIME_REMOTE:-https://github.com/ggml-org/llama.cpp.git}"
 
 NO_DEPS=0
