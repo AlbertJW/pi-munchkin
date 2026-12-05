@@ -14,19 +14,32 @@ performance:
 macros:
   server: ~/LLM/llama.cpp/build/bin/llama-server
 models:
-  strata-qwen38-flash-next-gyro-s-128k:
-    name: Strata Gyro-S 128K
-    description: Qwen3.8 Flash Next Gyro-S (agentionai TQ1_0), all 512 experts, 128K context, INT8 KV, MTP spec 3, Strata 0.2.9, vision (CPU encoder) - general use
+  qwen4-35b-a3b-ud-q4kxl-128k:
+    name: Qwen4 35B-A3B UD-Q4_K_XL 128K
+    description: Qwen4-35B-A3B (2026-12-03) unsloth UD-Q4_K_XL with the Q8_0 n-gram table, llama.cpp v1.1.1, 128K f16 KV,
+      reasoning effort high (template default), MTP2, experts in pinned host RAM, layers 35-40 experts static on CUDA0 (40 = built-in MTP layer), 70/30 split with ubatch 1024 to leave the display card ~1.8 GiB free, 1.25 GiB GPU expert cache (CPU computes 90% of misses), vision on CPU
     aliases:
-    - gyro
-    - gyro-s
-    - flash-next-gyro
-    - strata
-    - flash-next
+    - qwen4
+    - qwen4-35b
     ttl: 3600
     concurrencyLimit: 4
     checkEndpoint: /health
-    cmd: ~/LLM/strata-0.2.13.1/.venv/bin/python ~/LLM/strata-0.2.13.1/serve/server.py --engine strata --config ~/LLM/strata-0.2.13.1/strata-gyro-gyro-s.json --host 127.0.0.1 --port ${PORT}
+    cmd: >-
+      ${server} --host 127.0.0.1 --port ${PORT}
+      -m ~/LLM/models/qwen4/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+      --ple ~/LLM/models/qwen4/ngram-q8/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
+      --mmproj ~/LLM/models/qwen4/mmproj-F16.gguf --mmproj-device none
+      --spec-type draft-mtp --spec-draft-n-max 2 --spec-draft-n-ubatch 256
+      --device CUDA1,CUDA0 -sm layer -ts 0.70,0.30 -ngl 99 --fit off
+      -ot 'blk\.(3[5-9]|40)\.ffn_(up|down|gate|gate_up)_(ch|)exps=CUDA0' -cmoe --moe-cache-mib 1280 --moe-cache-cpu-share 0.9
+      -ot per_layer_token_embd=CPU --load-mode none --lazy-mode on
+      -t 8 -tb 8 -c 131072 -np 1 -b 2048 -ub 1024
+      --cache-ram 1024 --cache-prompt --no-cache-idle-slots
+      -ctk f16 -ctv f16 -ctkd q8_0 -ctvd q8_0 --flash-attn on
+      --jinja --no-ui
+      --reasoning-format deepseek --reasoning-preserve
+      --temp 1.0 --top-k 20 --top-p 0.95 --min-p 0 --presence-penalty 0 --repeat-penalty 1.0
+      --alias qwen4-35b-a3b-ud-q4kxl-128k
     capabilities:
       in:
       - text
@@ -36,18 +49,15 @@ models:
       tools: true
       context: 131072
     metadata:
-      engine: strata
-      engine_version: 0.1.55 (Strata 0.2.9, sm_61 CUDA 12.0 build)
+      engine: llama.cpp
       context_length: 131072
-      quantization: Gyro-S TQ1_0 (trellis experts)
-      max_output_tokens: 32768
+      quantization: UD-Q4_K_XL (unsloth), MTP Q8_0
+      kv_precision: f16 (MTP draft context q8_0)
       reasoning: true
       tool_calling: true
-      kv_precision: int8
-      speculative_decoding: MTP draft layer (strata-0.2.6/data-nvme/mtp/rt), spec 3, min-p 0.5, about 74% accepted
-      memory_mode: low-RAM with STRATA_STAGE_TRIM (each card keeps only its own layers' dense weights), layer split 20, about 7 GiB of experts on the GPUs, the rest page-locked in RAM (headroom 4 GiB)
-      vision_projector: Q8_0-CPU (Flash Next mmproj, strata-vision on 8 CPU threads, max 300 image tokens, ~10 s per picture)
-      measured: 2026-10-27, 16K prompt 323 tok/s prefill, 100K prompt 340 tok/s prefill, 25.5-26.2 tok/s decode, retrieval 12/12
+      vision_projector: F16-CPU
+      speculative_decoding: native-MTP-head-n2
+      measured: 2026-12-04 (benchmark-results/20261204-qwen4, -quality), 2026-12-05 placement (benchmark-results/20261204-qwen4-placement, -longctx) - 16K prompt ~293 tok/s prefill, ~28 tok/s decode (built-in MTP layer, -ts 0.70,0.30 -ub 1024 so the display card keeps ~1.8 GiB free for games); at 120K depth ~147 tok/s fill, ~15.5 tok/s decode, passkeys found; KLD 0 vs q8-table+f16-KV reference
   ista-qwen38-27b-gsq-rco-iq3-xxs-65k-mtp:
     name: ISTA 27B
     description: Qwen3.8 27B ISTA IQ3_XXS, 64K, MTP, vision
@@ -82,53 +92,6 @@ models:
       tool_calling: true
       vision_projector: BF16-CPU
       kv_precision: q4_0
-  groot-19b-a3b-q4ks-128k:
-    name: Groot 19B-A3B Q4_K_S 128K
-    description: Groot-19B-A3B-261023 (qwen35moe hybrid, 10 of 40 layers full attention) bartowski Q4_K_S, llama.cpp,
-      128K Q8 KV, MTP2, fully GPU-resident (no expert spill), vision on CPU projector
-    aliases:
-    - groot
-    - groot19
-    ttl: 3600
-    concurrencyLimit: 4
-    checkEndpoint: /health
-    cmd: >-
-      ${server} --host 127.0.0.1 --port ${PORT}
-      -m ~/LLM/models/groot/GrootTeam_Groot-19B-A3B-261023-Q4_K_S.gguf
-      --mmproj ~/LLM/models/groot/mmproj-GrootTeam_Groot-19B-A3B-261023-f16.gguf --mmproj-device none
-      --fit on --fit-target 256,256
-      -t 8 -tb 8 -c 131072 -np 1 -b 2048 -ub 256
-      --cache-ram 4096 --cache-prompt --no-cache-idle-slots --load-mode dio
-      -ctk q8_0 -ctv q8_0 -ctkd q8_0 -ctvd q8_0 --flash-attn on
-      --spec-type draft-mtp --spec-draft-n-max 2
-      --jinja --no-ui
-      --reasoning on --reasoning-format deepseek --reasoning-preserve
-      --temp 1.0 --top-k 20 --top-p 0.95 --min-p 0 --presence-penalty 0 --repeat-penalty 1.0
-      --alias groot-19b-a3b-q4ks-128k
-    capabilities:
-      in:
-      - text
-      - image
-      out:
-      - text
-      tools: true
-      context: 131072
-    metadata:
-      engine: llama.cpp
-      context_length: 131072
-      quantization: Q4_K_S (bartowski imatrix)
-      kv_precision: q8_0 (MTP draft context q8_0)
-      reasoning: true
-      tool_calling: true
-      vision_projector: F16-CPU
-      speculative_decoding: native-MTP-head-n2
-      measured: "2026-11-18 direct (llama.cpp b12490): all 42 layers on GPU, host model buffer 515 MiB = token embeddings only;
-        ~7.8 GiB CUDA0 + ~5.6 GiB CUDA1 (plus desktop). Decode ~43 tok/s prose, ~68 tok/s reasoning, prefill ~490 tok/s at 43K.
-        MTP sweep: off 42.8/42.7, n1 47.5/60.6, n2 43.0/68.2, n3 35/66 (prose/reasoning); --spec-draft-p-min 0.5/0.75 no gain.
-        --fit default 1 GiB margin spilled ~1 GiB of experts to CPU (18 tok/s), hence fit-target 256 + ub 256 + q8 draft KV.
-        Quality 2026-11-18 (benchmark-results/groot-20261118/gate-hard, gate temp 0.6, 12K cap, 3 seeds): presence 0 gate 33/33,
-        hard reasoning 30/30, coding 23/24, ~65 tok/s median; presence 1.5 (card) 31/33, 30/30, 23/24, ~56 tok/s -> presence 0.
-        ISTA 27B same harness (2 seeds) 22/22, 19/20, 11/16 (3 coding misses hit the 12K cap), ~15 tok/s"
   gemma4-26b-vision-tagger:
     name: Gemma 4 26B Vision (heretic)
     description: Gemma 4 26B A4B IQ4_XS ultra-uncensored heretic + BF16 mmproj. Uncensored frame tagging for scene manifests.
@@ -198,78 +161,3 @@ models:
         top_k: 64
       purpose: general agent use in pi on the tagger's weights (only one of the two profiles is loaded at a time)
 
-  minicpm5-15b-a25b-q4km-128k:
-    name: MiniCPM5 15B-A2.5B 128K
-    description: MiniCPM5 15B-A2.5B Q4_K_M, 128K, f16 KV, no draft
-    aliases:
-    - minicpm5
-    ttl: 3600
-    concurrencyLimit: 4
-    checkEndpoint: /health
-    cmd: ${server} --host 127.0.0.1 --port ${PORT} --device CUDA0,CUDA1 -sm layer -ts 0.54,0.46 --fit off -ngl 99 -t 8 -tb 8 -c 131072
-      -np 1 -b 2048 -ub 256 --cache-ram 4096 --cache-prompt --no-cache-idle-slots --load-mode dio -m ~/LLM/models/minicpm5/MiniCPM5-15B-A2.5B-Q4_K_M.gguf
-      --alias minicpm5-15b-a25b-q4km-128k --jinja --no-ui -fa on -ctk f16 -ctv f16 --reasoning-format deepseek --reasoning-preserve
-      --temp 1.0 --top-p 0.95 --min-p 0 --no-mmproj
-    capabilities:
-      in:
-      - text
-      out:
-      - text
-      tools: true
-      context: 131072
-    metadata:
-      engine: llama.cpp
-      context_length: 131072
-      quantization: Q4_K_M
-      kv_precision: f16
-      client_max_tokens: 16384
-      max_output_tokens: 16384
-      reasoning: true
-      tool_calling: true
-      speculative_decoding: disabled
-      measured: 2026-12-03, b12963, 1086.98/59.99 tok/s pp/tg at 4K (x1), 482.55/40.20 tok/s at ~32K, 256 decode tokens
-      client_sampling:
-        top_k: 40
-      client_thinking_level_map:
-        medium: high
-
-  swift-inkling2-iq3s-64k:
-    name: Swift-Inkling-2 64K
-    description: Swift-Inkling-2 GSQ-RCO-IQ3_S, 64K, q8_0 KV, DSpark, vision
-    aliases:
-    - swift-inkling2
-    - swift-inkling2-iq3s-128k
-    ttl: 3600
-    concurrencyLimit: 4
-    checkEndpoint: /health
-    cmd: ${server} --host 127.0.0.1 --port ${PORT} --device CUDA0,CUDA1 -sm layer -ts 0.30,0.70 --fit off -ngl 99 -t 8 -tb 8 -c 65536
-      -np 1 -b 512 -ub 256 --cache-ram 4096 --cache-prompt --no-cache-idle-slots --load-mode dio -m ~/LLM/models/swift-inkling2/Swift-Inkling-2-GSQ-RCO-IQ3_S.gguf
-      --alias swift-inkling2-iq3s-64k --jinja --no-ui -fa on -ctk q8_0 -ctv q8_0 --reasoning-format deepseek --reasoning-preserve --temp
-      1.0 --top-p 0.95 --min-p 0 --top-k 20 --mmproj ~/LLM/models/swift-inkling2/mmproj-Inkling-2-Mini-BF16.gguf --mmproj-device
-      none -md ~/LLM/models/swift-inkling2/dspark-Inkling-2-Mini-Q8_0.gguf -ngld 99 -ctkd q8_0 -ctvd q8_0 --spec-draft-n-max
-      4 --spec-draft-p-min 0 --spec-type draft-dspark -devd CUDA1
-    capabilities:
-      in:
-      - text
-      - image
-      out:
-      - text
-      tools: true
-      context: 65536
-    metadata:
-      engine: llama.cpp
-      context_length: 65536
-      quantization: GSQ-RCO-IQ3_S
-      kv_precision: q8_0
-      client_max_tokens: 16384
-      max_output_tokens: 16384
-      reasoning: true
-      tool_calling: true
-      speculative_decoding: DSpark draft, n-max 4, draft Q8_0 KV on CUDA1
-      measured: 2026-12-03, b12963, 152.10/12.42 tok/s pp/tg at 4K (x2), 137.20/15.87 tok/s at ~32K, 256 decode tokens
-      client_thinking_level_map:
-        minimal: minimal
-        medium: medium
-        xhigh: xhigh
-        max: max
-      vision_projector: BF16-CPU
