@@ -247,3 +247,13 @@ The 44 currently installed skills had **zero real loads**; they were installed
 `deep-research` (79 loads / 40 sessions), the `dev-skills` pack (200+ loads),
 `ksp-kos-agent`, `clip-catalog`, `game-asset-production`. Curation therefore
 keeps work-matching skills, not historical load counts.
+
+## Web search tuning (2026-12-05)
+
+Benchmark and harness: `~/LLM/benchmark-results/20261205-websearch/` (`harness.mjs LABEL [search|fetch|both]` drives pi-web-access through its MCP server).
+
+- SearXNG (`192.0.2.100:8080`, `/opt/homelab/searxng`) runs image `2026.12.4-e734a72f5`. Engines: Google CSE (weight 1.5), Yandex and Startpage (1.2), Mojeek, Mwmbl (0.6). Bing, Brave, DuckDuckGo, PrivacyWall, Swisscows and Wikidata are off: Bing ignored most query words, and the others were blocked from this IP or (Brave) returned cloaked URLs. Backups: `settings.yml.pre-engines-20261205` in the container config, `docker-compose.yml.pre-20261205`. Relevant results in the top 4: 12/48 before, 42/48 after.
+- Fetch routing stays `http → crawl4ai → firecrawl`. Firecrawl is the native `firecrawl-local.service` on port 3003 (not Docker). It rescues Stack Overflow, Medium, Zillow and Bloomberg when the plain fetch gets a 403; do not remove it.
+- Local patch `patches/pi-web-access-interstitial.py`: a short cookie wall, consent page or JavaScript-challenge page from the plain fetch counts as a failure, so crawl4ai gets a turn (fixes Reddit and Tweakers). **Run it again after every pi-web-access update** (`--check` reports the state). The originals are kept as `dist/*.js.orig`.
+- Skill `skills/site-crawl`: map or crawl one section of a site through Firecrawl Local.
+- Not done, by choice: anti-bot bypass (stealth browsers, curl-impersonate) for DataDome/Cloudflare/PerimeterX sites, and hosted search providers.

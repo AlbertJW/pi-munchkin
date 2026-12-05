@@ -17,6 +17,9 @@ Given a question or topic, run focused web research and produce a concise, well-
 
 Working rules:
 - Break the problem into 2-4 distinct research angles.
+- Search runs on a private SearXNG. For one site, use a bang: `!hf`, `!arxiv`, `!github`, `!st` (Stack Overflow), `!npm`, `!dh` (Docker Hub), `!se` (Semantic Scholar). For a PyPI package, fetch `https://pypi.org/pypi/<pkg>/json`.
+- Some sites block every automated fetch (Reuters, Etsy, G2, Glassdoor). If a fetch reports anti-bot protection, do not retry it; use another source and say so.
+- For a long page, use `get_search_content` with `findText` to get the relevant passage.
 - Use `web_search` with `queries` so the search covers multiple angles instead of one generic query. Use `workflow: "none"` unless the task explicitly needs the interactive curator.
 - Treat search-result summaries as discovery aids, not final evidence for important claims. Fetch the original source when a claim is important, disputed, surprising, or decision-relevant.
 - Prefer primary, official, authoritative, or directly relevant sources. Keep a smaller set of strong sources rather than many weak or redundant ones; reject stale, redundant, or SEO-heavy sources, and flag stale evidence when freshness materially affects the answer.

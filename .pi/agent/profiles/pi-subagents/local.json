@@ -21,29 +21,30 @@
         "disabled": true
       },
       "scout": {
-        "model": "llama-swap/groot-19b-a3b-q4ks-128k"
+        "model": "llama-swap/qwen4-35b-a3b-ud-q4kxl-128k"
       },
       "researcher": {
-        "model": "llama-swap/groot-19b-a3b-q4ks-128k"
+        "model": "llama-swap/qwen4-35b-a3b-ud-q4kxl-128k"
       },
       "evidence-auditor": {
-        "model": "llama-swap/groot-19b-a3b-q4ks-128k"
+        "model": "llama-swap/qwen4-35b-a3b-ud-q4kxl-128k"
       },
       "worker": {
-        "model": "llama-swap/groot-19b-a3b-q4ks-128k"
+        "model": "llama-swap/qwen4-35b-a3b-ud-q4kxl-128k"
       },
       "reviewer": {
-        "model": "llama-swap/groot-19b-a3b-q4ks-128k"
+        "model": "llama-swap/qwen4-35b-a3b-ud-q4kxl-128k"
       },
       "quality-reviewer": {
-        "model": "llama-swap/groot-19b-a3b-q4ks-128k"
+        "model": "llama-swap/qwen4-35b-a3b-ud-q4kxl-128k"
       },
       "oracle": {
-        "model": "llama-swap/groot-19b-a3b-q4ks-128k"
+        "model": "llama-swap/qwen4-35b-a3b-ud-q4kxl-128k"
       },
       "delegate": {
-        "model": "llama-swap/groot-19b-a3b-q4ks-128k"
+        "model": "llama-swap/qwen4-35b-a3b-ud-q4kxl-128k"
       }
-    }
+    },
+    "defaultModel": "llama-swap/qwen4-35b-a3b-ud-q4kxl-128k"
   }
 }
