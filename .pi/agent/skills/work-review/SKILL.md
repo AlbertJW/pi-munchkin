@@ -41,7 +41,7 @@ If a finding is old, read its location one time again. Do not accept or correct 
 3. Wait for the review before you edit again. Do not start other subagents at the same time.
 
 Use the installed tool schema to start `quality-reviewer` with these values:
-- `context: "fresh"`;
+- `options: { context: "fresh" }` (the schema puts `context` in `options`);
 - `model: "inherit"`;
 - the exact `cwd` of the project;
 - a limited task;

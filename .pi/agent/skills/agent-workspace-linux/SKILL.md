@@ -18,6 +18,8 @@ It does not use the real desktop, the focus or the host Chrome of the user.
 - Start Chrome through `workspace_open_browser` or with `--user-data-dir`. A plain launch goes to the browser that the user has open, and the workspace refuses it.
 
 This skill is the small entry point. The MCP gives many tools.
+- In Pi, each tool name has the prefix `mcp__workspace__`. For example, `workspace_status` is `mcp__workspace__workspace_status`. The tools are behind `tool_search`.
+- A subagent that uses these tools must run with `async: true`. A foreground child does not load MCP tools.
 - Do not load, list or paste all the tools at the start.
 - Select tools by phase. Ask the host to load only the tool schemas for the next action.
 
