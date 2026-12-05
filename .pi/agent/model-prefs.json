@@ -10,7 +10,7 @@
   ],
   "reviewer": {
     "mode": "fixed",
-    "model": "llama-swap/qwen4-35b-a3b-ud-q4kxl-128k"
+    "model": "claude-bridge/claude-opus-5-5"
   },
   "reviewerThinking": "high",
   "autoMap": {

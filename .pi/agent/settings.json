@@ -112,32 +112,32 @@
         "disabled": true
       },
       "scout": {
-        "model": "llama-swap/qwen4-35b-a3b-ud-q4kxl-128k"
+        "model": "openai-codex/gpt-6.2-sol"
       },
       "researcher": {
-        "model": "llama-swap/qwen4-35b-a3b-ud-q4kxl-128k"
+        "model": "openai-codex/gpt-6.2-sol"
       },
       "evidence-auditor": {
-        "model": "llama-swap/qwen4-35b-a3b-ud-q4kxl-128k"
+        "model": "openai-codex/gpt-6.2-sol"
       },
       "worker": {
-        "model": "llama-swap/qwen4-35b-a3b-ud-q4kxl-128k"
+        "model": "openai-codex/gpt-6.2-sol"
       },
       "reviewer": {
-        "model": "llama-swap/qwen4-35b-a3b-ud-q4kxl-128k"
+        "model": "openai-codex/gpt-6.2-sol"
       },
       "quality-reviewer": {
-        "model": "llama-swap/qwen4-35b-a3b-ud-q4kxl-128k"
+        "model": "openai-codex/gpt-6.2-sol"
       },
       "oracle": {
-        "model": "llama-swap/qwen4-35b-a3b-ud-q4kxl-128k"
+        "model": "openai-codex/gpt-6.2-sol"
       },
       "delegate": {
-        "model": "llama-swap/qwen4-35b-a3b-ud-q4kxl-128k"
+        "model": "openai-codex/gpt-6.2-sol"
       }
     },
-    "defaultModel": "llama-swap/qwen4-35b-a3b-ud-q4kxl-128k",
-    "globalConcurrencyLimit": 1
+    "defaultModel": "openai-codex/gpt-6.2-sol",
+    "globalConcurrencyLimit": 20
   },
   "extensionChangelogVersions": {
     "{\"source\":\"npm:pi-web-access@0.48.0\",\"scope\":\"user\"}": "0.48.0",
