@@ -17,8 +17,45 @@
       },
       "models": [
         {
+          "id": "qwen4-35b-a3b-ista-iq2s-64k",
+          "name": "Qwen4 35B-A3B ISTA IQ2_S 64K (fast, default)",
+          "samplingParams": {
+            "temperature": 1.0,
+            "top_p": 0.95,
+            "top_k": 20,
+            "min_p": 0,
+            "presence_penalty": 0,
+            "repeat_penalty": 1.0
+          },
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 65536,
+          "maxTokens": 32768,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "compat": {
+            "supportsReasoningEffort": true
+          },
+          "thinkingLevelMap": {
+            "off": "none",
+            "minimal": "low",
+            "low": "low",
+            "medium": "high",
+            "high": "high",
+            "xhigh": "xhigh",
+            "max": "xhigh"
+          }
+        },
+        {
           "id": "qwen4-35b-a3b-ud-q4kxl-128k",
-          "name": "Qwen4 35B-A3B UD-Q4_K_XL 128K",
+          "name": "Qwen4 35B-A3B UD-Q4_K_XL 128K (quality)",
           "samplingParams": {
             "temperature": 1.0,
             "top_p": 0.95,
@@ -33,6 +70,43 @@
             "image"
           ],
           "contextWindow": 131072,
+          "maxTokens": 32768,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "compat": {
+            "supportsReasoningEffort": true
+          },
+          "thinkingLevelMap": {
+            "off": "none",
+            "minimal": "low",
+            "low": "low",
+            "medium": "high",
+            "high": "high",
+            "xhigh": "xhigh",
+            "max": "xhigh"
+          }
+        },
+        {
+          "id": "qwen4-35b-a3b-ud-q4kxl-64k-gaming",
+          "name": "Qwen4 35B-A3B UD-Q4_K_XL 64K (gaming)",
+          "samplingParams": {
+            "temperature": 1.0,
+            "top_p": 0.95,
+            "top_k": 20,
+            "min_p": 0,
+            "presence_penalty": 0,
+            "repeat_penalty": 1.0
+          },
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 65536,
           "maxTokens": 32768,
           "cost": {
             "input": 0,

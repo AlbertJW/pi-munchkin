@@ -14,13 +14,55 @@ performance:
 macros:
   server: ~/LLM/llama.cpp/build/bin/llama-server
 models:
-  qwen4-35b-a3b-ud-q4kxl-128k:
-    name: Qwen4 35B-A3B UD-Q4_K_XL 128K
-    description: Qwen4-35B-A3B (2026-12-03) unsloth UD-Q4_K_XL with the Q8_0 n-gram table, llama.cpp v1.1.1, 128K f16 KV,
-      reasoning effort high (template default), MTP2, experts in pinned host RAM, layers 35-40 experts static on CUDA0 (40 = built-in MTP layer), 70/30 split with ubatch 1024 to leave the display card ~1.8 GiB free, 1.25 GiB GPU expert cache (CPU computes 90% of misses), vision on CPU
+  qwen4-35b-a3b-ista-iq2s-64k:
+    name: Qwen4 35B-A3B ISTA IQ2_S 64K (fast, default)
+    description: "Default local model - Qwen4-35B-A3B ISTA-DASLab GSQ-RCO IQ2_S (2.75 bpw) with the Q8_0 n-gram table, llama.cpp v1.1.1, 64K f16 KV, reasoning effort high (template default), built-in MTP2, all weights on the GPUs (50/50 split; no expert offload), vision on CPU. Fills both cards: a game on the display card makes the load fail; use qwen4-gaming then"
     aliases:
     - qwen4
     - qwen4-35b
+    - qwen4-fast
+    ttl: 3600
+    concurrencyLimit: 4
+    checkEndpoint: /health
+    cmd: >-
+      ${server} --host 127.0.0.1 --port ${PORT}
+      -m ~/LLM/models/qwen4-ista/Qwen4-35B-A3B-GSQ-RCO-IQ2_S-00001-of-00002.gguf
+      --ple ~/LLM/models/qwen4/ngram-q8/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
+      --mmproj ~/LLM/models/qwen4/mmproj-F16.gguf --mmproj-device none
+      --spec-type draft-mtp --spec-draft-n-max 2 --spec-draft-n-ubatch 256
+      --device CUDA1,CUDA0 -sm layer -ts 0.50,0.50 -ngl 99 --fit off
+      -ot per_layer_token_embd=CPU --load-mode none --lazy-mode on
+      -t 8 -tb 8 -c 65536 -np 1 -b 2048 -ub 1024
+      --cache-ram 1024 --cache-prompt --no-cache-idle-slots
+      -ctk f16 -ctv f16 -ctkd q8_0 -ctvd q8_0 --flash-attn on
+      --jinja --no-ui
+      --reasoning-format deepseek --reasoning-preserve
+      --temp 1.0 --top-k 20 --top-p 0.95 --min-p 0 --presence-penalty 0 --repeat-penalty 1.0
+      --alias qwen4-35b-a3b-ista-iq2s-64k
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - text
+      tools: true
+      context: 65536
+    metadata:
+      engine: llama.cpp
+      context_length: 65536
+      quantization: ISTA-DASLab GSQ-RCO IQ2_S (2.75 bpw), MTP layer Q4_K
+      kv_precision: f16 (MTP draft context q8_0)
+      reasoning: true
+      tool_calling: true
+      vision_projector: F16-CPU
+      speculative_decoding: native-MTP-head-n2
+      measured: "2026-12-06 (benchmark-results/20261206-qwen4-ista) - 16K prompt ~490 tok/s prefill, ~46 tok/s decode; at 60K depth passkeys found, ~28 tok/s decode; hard coding regrade 20/24 (same as UD-Q4_K_XL); KLD 0.21 vs UD-Q4_K_XL (top-1 same 83.8%)"
+  qwen4-35b-a3b-ud-q4kxl-128k:
+    name: Qwen4 35B-A3B UD-Q4_K_XL 128K (quality)
+    description: Qwen4-35B-A3B (2026-12-03) unsloth UD-Q4_K_XL with the Q8_0 n-gram table, llama.cpp v1.1.1, 128K f16 KV,
+      reasoning effort high (template default), MTP2, experts in pinned host RAM, layers 35-40 experts static on CUDA0 (40 = built-in MTP layer), 70/30 split with ubatch 1024 to leave the display card ~1.8 GiB free, 1.25 GiB GPU expert cache (CPU computes 90% of misses), vision on CPU
+    aliases:
+    - qwen4-quality
     ttl: 3600
     concurrencyLimit: 4
     checkEndpoint: /health
@@ -58,6 +100,48 @@ models:
       vision_projector: F16-CPU
       speculative_decoding: native-MTP-head-n2
       measured: 2026-12-04 (benchmark-results/20261204-qwen4, -quality), 2026-12-05 placement (benchmark-results/20261204-qwen4-placement, -longctx) - 16K prompt ~293 tok/s prefill, ~28 tok/s decode (built-in MTP layer, -ts 0.70,0.30 -ub 1024 so the display card keeps ~1.8 GiB free for games); at 120K depth ~147 tok/s fill, ~15.5 tok/s decode, passkeys found; KLD 0 vs q8-table+f16-KV reference
+  qwen4-35b-a3b-ud-q4kxl-64k-gaming:
+    name: Qwen4 35B-A3B UD-Q4_K_XL 64K (gaming)
+    description: Gaming profile - Qwen4-35B-A3B unsloth UD-Q4_K_XL with the Q8_0 n-gram table, 64K f16 KV, built-in MTP2, experts in pinned host RAM, layers 35-40 experts static on CUDA0, 70/30 split with ubatch 1024, 2 GiB GPU expert cache; leaves ~2.6 GiB free on the display card (CUDA1) for games
+    aliases:
+    - qwen4-gaming
+    ttl: 3600
+    concurrencyLimit: 4
+    checkEndpoint: /health
+    cmd: >-
+      ${server} --host 127.0.0.1 --port ${PORT}
+      -m ~/LLM/models/qwen4/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+      --ple ~/LLM/models/qwen4/ngram-q8/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
+      --mmproj ~/LLM/models/qwen4/mmproj-F16.gguf --mmproj-device none
+      --spec-type draft-mtp --spec-draft-n-max 2 --spec-draft-n-ubatch 256
+      --device CUDA1,CUDA0 -sm layer -ts 0.70,0.30 -ngl 99 --fit off
+      -ot 'blk\.(3[5-9]|40)\.ffn_(up|down|gate|gate_up)_(ch|)exps=CUDA0' -cmoe --moe-cache-mib 2048 --moe-cache-cpu-share 0.9
+      -ot per_layer_token_embd=CPU --load-mode none --lazy-mode on
+      -t 8 -tb 8 -c 65536 -np 1 -b 2048 -ub 1024
+      --cache-ram 1024 --cache-prompt --no-cache-idle-slots
+      -ctk f16 -ctv f16 -ctkd q8_0 -ctvd q8_0 --flash-attn on
+      --jinja --no-ui
+      --reasoning-format deepseek --reasoning-preserve
+      --temp 1.0 --top-k 20 --top-p 0.95 --min-p 0 --presence-penalty 0 --repeat-penalty 1.0
+      --alias qwen4-35b-a3b-ud-q4kxl-64k-gaming
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - text
+      tools: true
+      context: 65536
+    metadata:
+      engine: llama.cpp
+      context_length: 65536
+      quantization: UD-Q4_K_XL (unsloth), MTP Q8_0
+      kv_precision: f16 (MTP draft context q8_0)
+      reasoning: true
+      tool_calling: true
+      vision_projector: F16-CPU
+      speculative_decoding: native-MTP-head-n2
+      measured: 2026-12-06 (benchmark-results/20261206-qwen4-q4km) - 16K prompt ~300 tok/s prefill, ~30 tok/s decode, display card ~5.5 GB used; at 60K depth passkeys found, ~19 tok/s decode (1.25 GiB cache run)
   ista-qwen38-27b-gsq-rco-iq3-xxs-65k-mtp:
     name: ISTA 27B
     description: Qwen3.8 27B ISTA IQ3_XXS, 64K, MTP, vision
