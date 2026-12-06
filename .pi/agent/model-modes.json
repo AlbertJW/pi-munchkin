@@ -1,0 +1,18 @@
+{
+  "cloud": {
+    "model": "claude-bridge/claude-opus-5-5",
+    "reviewer": {
+      "mode": "fixed",
+      "model": "claude-bridge/claude-opus-5-5"
+    },
+    "subagentsProfile": "cloud"
+  },
+  "local": {
+    "model": "llama-swap/qwen4-35b-a3b-ista-iq2s-64k",
+    "reviewer": {
+      "mode": "fixed",
+      "model": "llama-swap/qwen4-35b-a3b-ista-iq2s-64k"
+    },
+    "subagentsProfile": "local"
+  }
+}

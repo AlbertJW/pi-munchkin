@@ -257,3 +257,11 @@ Benchmark and harness: `~/LLM/benchmark-results/20261205-websearch/` (`harness.m
 - Local patch `patches/pi-web-access-interstitial.py`: a short cookie wall, consent page or JavaScript-challenge page from the plain fetch counts as a failure, so crawl4ai gets a turn (fixes Reddit and Tweakers). **Run it again after every pi-web-access update** (`--check` reports the state). The originals are kept as `dist/*.js.orig`.
 - Skill `skills/site-crawl`: map or crawl one section of a site through Firecrawl Local.
 - Not done, by choice: anti-bot bypass (stealth browsers, curl-impersonate) for DataDome/Cloudflare/PerimeterX sites, and hosted search providers.
+
+## Local/cloud switch (2026-12-06)
+`/local` puts everything on local Qwen4 IQ2_S: this session, the default for new sessions, the reviewer, and all
+subagents (profile `local`, one at a time). `/cloud` restores the cloud setup: Opus 5.5 session and reviewer,
+subagents from profile `cloud` (Sol 6.2; Luna for scout, researcher, evidence-auditor; 20 at a time).
+Both setups are in `model-modes.json`; the extension is `extensions/model-modes.ts`. If you change the cloud
+setup by hand, re-snapshot it: copy `settings.json`'s `subagents` block into `profiles/pi-subagents/cloud.json`
+and the reviewer into `model-modes.json`.
