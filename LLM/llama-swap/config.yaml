@@ -14,6 +14,45 @@ performance:
 macros:
   server: ~/LLM/llama.cpp/build/bin/llama-server
 models:
+  qwen4-35b-a3b-strata-q4kxl-64k:
+    name: Qwen4 35B-A3B UD-Q4_K_XL on Strata 64K (default)
+    description: "Default local model - Qwen4-35B-A3B unsloth UD-Q4_K_XL on Strata 0.2.28's qwen4exp engine (built for sm_61 with a local nvcc 12.0 patch, ~/LLM/patches/strata-0.2.28-nvcc12.0-dotg.patch), trunk view + pack in models/qwen4-strata, Q8_0 n-gram table, both cards (layer split), 64K f16 KV, MTP spec 3, route tail skip off, vision on CPU (strata-vision). Holds ~24 GB RAM. Fills both cards: a game on the display card makes it fail to load; use qwen4-gaming then"
+    aliases:
+    - qwen4
+    - qwen4-35b
+    - qwen4-strata
+    ttl: 3600
+    concurrencyLimit: 4
+    checkEndpoint: /v1/models
+    env:
+    - STRATA_ROUTE_TAIL_SKIP=0
+    cmd: >-
+      ~/LLM/strata-0.2.28/.venv/bin/python ~/LLM/strata-0.2.28/terminal/serve/server.py
+      --engine strata --config ~/LLM/models/qwen4-strata/serve-2gpu.json
+      --host 127.0.0.1 --port ${PORT} --gpu 1,0 --no-api-key --offline
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - text
+      tools: true
+      context: 65536
+    metadata:
+      engine: strata-qwen4exp
+      context_length: 65536
+      client_max_tokens: 32768
+      client_thinking_level_map:
+        medium: high
+        xhigh: xhigh
+        max: xhigh
+      quantization: UD-Q4_K_XL (unsloth), Strata trunk view + pack, MTP rt (Q8_0 experts)
+      kv_precision: f16
+      reasoning: true
+      tool_calling: true
+      vision_projector: F16-CPU (strata-vision)
+      speculative_decoding: native-MTP spec 3
+      measured: "2026-12-07 (benchmark-results/20261207-qwen4-strata) - 16K prompt ~533 tok/s prefill, ~51 tok/s decode (both cards); gate 21/22, hard reasoning 18/20, hard coding 13/16 as graded (seeds 7/11); passkeys at 51K found (374 tok/s fill); ~24 GB RAM"
   qwen4-35b-a3b-ud-q4kxl-128k:
     name: Qwen4 35B-A3B UD-Q4_K_XL 128K (quality)
     description: Qwen4-35B-A3B (2026-12-03) unsloth UD-Q4_K_XL with the Q8_0 n-gram table, llama.cpp v1.1.1, 128K f16 KV,
@@ -109,45 +148,6 @@ models:
       vision_projector: F16-CPU
       speculative_decoding: native-MTP-head-n2
       measured: 2026-12-06 (benchmark-results/20261206-qwen4-q4km) - 16K prompt ~300 tok/s prefill, ~30 tok/s decode, display card ~5.5 GB used; at 60K depth passkeys found, ~19 tok/s decode (1.25 GiB cache run)
-  qwen4-35b-a3b-strata-q4kxl-64k:
-    name: Qwen4 35B-A3B UD-Q4_K_XL on Strata 64K (default)
-    description: "Default local model - Qwen4-35B-A3B unsloth UD-Q4_K_XL on Strata 0.2.28's qwen4exp engine (built for sm_61 with a local nvcc 12.0 patch, ~/LLM/patches/strata-0.2.28-nvcc12.0-dotg.patch), trunk view + pack in models/qwen4-strata, Q8_0 n-gram table, both cards (layer split), 64K f16 KV, MTP spec 3, route tail skip off, vision on CPU (strata-vision). Holds ~24 GB RAM. Fills both cards: a game on the display card makes it fail to load; use qwen4-gaming then"
-    aliases:
-    - qwen4
-    - qwen4-35b
-    - qwen4-strata
-    ttl: 3600
-    concurrencyLimit: 4
-    checkEndpoint: /v1/models
-    env:
-    - STRATA_ROUTE_TAIL_SKIP=0
-    cmd: >-
-      ~/LLM/strata-0.2.28/.venv/bin/python ~/LLM/strata-0.2.28/terminal/serve/server.py
-      --engine strata --config ~/LLM/models/qwen4-strata/serve-2gpu.json
-      --host 127.0.0.1 --port ${PORT} --gpu 1,0 --no-api-key --offline
-    capabilities:
-      in:
-      - text
-      - image
-      out:
-      - text
-      tools: true
-      context: 65536
-    metadata:
-      engine: strata-qwen4exp
-      context_length: 65536
-      client_max_tokens: 32768
-      client_thinking_level_map:
-        medium: high
-        xhigh: xhigh
-        max: xhigh
-      quantization: UD-Q4_K_XL (unsloth), Strata trunk view + pack, MTP rt (Q8_0 experts)
-      kv_precision: f16
-      reasoning: true
-      tool_calling: true
-      vision_projector: F16-CPU (strata-vision)
-      speculative_decoding: native-MTP spec 3
-      measured: "2026-12-07 (benchmark-results/20261207-qwen4-strata) - 16K prompt ~533 tok/s prefill, ~51 tok/s decode (both cards); gate 21/22, hard reasoning 18/20, hard coding 13/16 as graded (seeds 7/11); passkeys at 51K found (374 tok/s fill); ~24 GB RAM"
   ista-qwen38-27b-gsq-rco-iq3-xxs-65k-mtp:
     name: ISTA 27B
     description: Qwen3.8 27B ISTA IQ3_XXS, 64K, MTP, vision
