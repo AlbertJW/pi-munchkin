@@ -128,6 +128,7 @@ If Plan mode is active, its contract applies before all rules in this file.
 3. **Change the code in small steps.**
    - Read a file before you edit it.
    - `read` gives rows in the form `anchor│line`. Edit existing files with `replace` or `insert` and the anchor. Do not use line numbers.
+   - Copy the 4-letter anchor exactly. An anchor has no digits; a ref with a digit fails with `E_BAD_REF`.
    - Use `write` only for new files or for a real rewrite of a full file. If the Lead gate is off, use `then_run` to do a check in the same call.
    - `undo_last_change` removes your last anchored edit.
    - Do not change the format of code that is not part of the task.

@@ -86,13 +86,21 @@
     "modelOverrides": {
       "llama-swap/ista-qwen38-27b-gsq-rco-iq3-xxs-65k-mtp": {
         "reserveTokens": 24576,
-        "keepRecentTokens": 12288
+        "keepRecentTokens": 6144
       },
       "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k": {
         "reserveTokens": 16384,
         "keepRecentTokens": 6144
       },
       "llama-swap/qwen4-35b-a3b-ud-q4kxl-64k-gaming": {
+        "reserveTokens": 16384,
+        "keepRecentTokens": 6144
+      },
+      "llama-swap/gemma4-26b-vision-tagger": {
+        "reserveTokens": 16384,
+        "keepRecentTokens": 6144
+      },
+      "llama-swap/gemma4-26b-agent": {
         "reserveTokens": 16384,
         "keepRecentTokens": 6144
       }
