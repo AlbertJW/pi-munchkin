@@ -21,28 +21,34 @@
         "disabled": true
       },
       "scout": {
-        "model": "openai-codex/gpt-6-luna"
+        "model": "openai-codex/gpt-6-luna",
+        "advertise": true
       },
       "researcher": {
-        "model": "openai-codex/gpt-6-luna"
+        "model": "openai-codex/gpt-6-luna",
+        "advertise": true
       },
       "evidence-auditor": {
         "model": "openai-codex/gpt-6-luna"
       },
       "worker": {
-        "model": "openai-codex/gpt-6.2-sol"
+        "model": "openai-codex/gpt-6.2-sol",
+        "advertise": true
       },
       "reviewer": {
-        "model": "openai-codex/gpt-6.2-sol"
+        "model": "openai-codex/gpt-6.2-sol",
+        "advertise": true
       },
       "quality-reviewer": {
         "model": "openai-codex/gpt-6.2-sol"
       },
       "oracle": {
-        "model": "openai-codex/gpt-6.2-sol"
+        "model": "openai-codex/gpt-6.2-sol",
+        "advertise": true
       },
       "delegate": {
-        "model": "openai-codex/gpt-6.2-sol"
+        "model": "openai-codex/gpt-6.2-sol",
+        "advertise": true
       }
     },
     "defaultModel": "openai-codex/gpt-6.2-sol",

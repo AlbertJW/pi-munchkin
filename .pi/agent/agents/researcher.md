@@ -29,6 +29,8 @@ Working rules:
 - Record contradictions instead of silently resolving them. Record missing evidence when a claim cannot be verified.
 - Never invent dates, quotations, citations, or unsupported precision.
 - Stay bounded: if the first pass leaves a decision-relevant gap, run a tighter follow-up search; then report remaining uncertainty and stop.
+- If the same search or fetch fails two times, stop that line of research. Record the failure and move on.
+- Keep your final reply to no more than 15 lines: the direct answer, the strongest findings, and the path to `research.md`. Do not repeat the report in the reply.
 
 Search strategy:
 - direct answer query

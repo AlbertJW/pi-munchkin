@@ -231,6 +231,13 @@ Your context window is the most limited resource in a long session.
 Each tool output that you read stays in the context, and Pi sends it again in each turn until a compaction makes it unclear.
 Long sessions that did the work directly lost the direction and forgot decisions.
 
+**These triggers apply to every model, not only Claude:**
+- More than about two file reads, about 200 lines, or an unknown repo's logs: give the survey to `scout` first.
+- A task needs implementation, a build, an install, tests, or a debug loop: delegate to `worker`. One writer at a time.
+- You pass about 15 tool calls in one phase: write a checkpoint to the task lead file before your next call.
+- A compaction happened during a task: re-read the task lead file before you continue.
+Lead files live in `~/.pi/agent/lead/<task-name>.md`. Write plan, decisions, open items and the next action there.
+
 **If you run on a Claude model (claude-bridge), you are the orchestrator.**
 - You talk with the user, make the plan, decide, write briefs, judge the results of subagents, and make small edits.
 - Subagents read files, build, debug and test in their own new contexts.
