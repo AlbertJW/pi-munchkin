@@ -17,7 +17,7 @@ export default function (pi: any) {
   for (const name of ['local', 'cloud'] as const) {
     pi.registerCommand(name, {
       description: name === 'local'
-        ? 'Use local Qwen4 IQ2_S for everything: this session, new sessions, reviewer and subagents'
+        ? 'Use local Qwen4 (Strata, UD-Q4_K_XL) for everything: this session, new sessions, reviewer and subagents'
         : 'Go back to the cloud setup: Opus 5.5 session and reviewer, Sol/Luna subagents',
       handler: async (_args, ctx) => {
         const mode = readJson('model-modes.json')[name]
@@ -45,7 +45,7 @@ export default function (pi: any) {
           `Reviewer: ${mode.reviewer.model ?? mode.reviewer.mode}`,
           `Subagents: profile ${mode.subagentsProfile} (default ${profile.defaultModel}, ${profile.globalConcurrencyLimit} at a time)`,
         ]
-        if (name === 'local') lines.push('IQ2_S fills both GPUs: close games first, or pick "Qwen4 ... (gaming)" in /models.')
+        if (name === 'local') lines.push('Local Qwen4 fills both GPUs: close games first, or pick "Qwen4 ... (gaming)" in /models.')
         ctx.ui.notify(lines.join('\n'), ok ? 'info' : 'warning')
       },
     })

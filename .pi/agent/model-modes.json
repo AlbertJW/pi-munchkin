@@ -8,10 +8,10 @@
     "subagentsProfile": "cloud"
   },
   "local": {
-    "model": "llama-swap/qwen4-35b-a3b-ista-iq2s-64k",
+    "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k",
     "reviewer": {
       "mode": "fixed",
-      "model": "llama-swap/qwen4-35b-a3b-ista-iq2s-64k"
+      "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k"
     },
     "subagentsProfile": "local"
   }

@@ -259,7 +259,7 @@ Benchmark and harness: `~/LLM/benchmark-results/20261205-websearch/` (`harness.m
 - Not done, by choice: anti-bot bypass (stealth browsers, curl-impersonate) for DataDome/Cloudflare/PerimeterX sites, and hosted search providers.
 
 ## Local/cloud switch (2026-12-06)
-`/local` puts everything on local Qwen4 IQ2_S: this session, the default for new sessions, the reviewer, and all
+`/local` puts everything on local Qwen4 (UD-Q4_K_XL on Strata): this session, the default for new sessions, the reviewer, and all
 subagents (profile `local`, one at a time). `/cloud` restores the cloud setup: Opus 5.5 session and reviewer,
 subagents from profile `cloud` (Sol 6.2; Luna for scout, researcher, evidence-auditor; 20 at a time).
 Both setups are in `model-modes.json`; the extension is `extensions/model-modes.ts`. If you change the cloud

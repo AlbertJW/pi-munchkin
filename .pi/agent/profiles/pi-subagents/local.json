@@ -21,30 +21,30 @@
         "disabled": true
       },
       "scout": {
-        "model": "llama-swap/qwen4-35b-a3b-ista-iq2s-64k"
+        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k"
       },
       "researcher": {
-        "model": "llama-swap/qwen4-35b-a3b-ista-iq2s-64k"
+        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k"
       },
       "evidence-auditor": {
-        "model": "llama-swap/qwen4-35b-a3b-ista-iq2s-64k"
+        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k"
       },
       "worker": {
-        "model": "llama-swap/qwen4-35b-a3b-ista-iq2s-64k"
+        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k"
       },
       "reviewer": {
-        "model": "llama-swap/qwen4-35b-a3b-ista-iq2s-64k"
+        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k"
       },
       "quality-reviewer": {
-        "model": "llama-swap/qwen4-35b-a3b-ista-iq2s-64k"
+        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k"
       },
       "oracle": {
-        "model": "llama-swap/qwen4-35b-a3b-ista-iq2s-64k"
+        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k"
       },
       "delegate": {
-        "model": "llama-swap/qwen4-35b-a3b-ista-iq2s-64k"
+        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k"
       }
     },
-    "defaultModel": "llama-swap/qwen4-35b-a3b-ista-iq2s-64k"
+    "defaultModel": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k"
   }
 }

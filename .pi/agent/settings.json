@@ -1,7 +1,7 @@
 {
   "lastChangelogVersion": "1.5.2",
-  "defaultProvider": "claude-bridge",
-  "defaultModel": "claude-opus-5-5",
+  "defaultProvider": "llama-swap",
+  "defaultModel": "qwen4-35b-a3b-ista-iq2s-64k",
   "defaultThinkingLevel": "medium",
   "theme": "dark",
   "skills": [
@@ -112,32 +112,32 @@
         "disabled": true
       },
       "scout": {
-        "model": "openai-codex/gpt-6-luna"
+        "model": "llama-swap/qwen4-35b-a3b-ista-iq2s-64k"
       },
       "researcher": {
-        "model": "openai-codex/gpt-6-luna"
+        "model": "llama-swap/qwen4-35b-a3b-ista-iq2s-64k"
       },
       "evidence-auditor": {
-        "model": "openai-codex/gpt-6-luna"
+        "model": "llama-swap/qwen4-35b-a3b-ista-iq2s-64k"
       },
       "worker": {
-        "model": "openai-codex/gpt-6.2-sol"
+        "model": "llama-swap/qwen4-35b-a3b-ista-iq2s-64k"
       },
       "reviewer": {
-        "model": "openai-codex/gpt-6.2-sol"
+        "model": "llama-swap/qwen4-35b-a3b-ista-iq2s-64k"
       },
       "quality-reviewer": {
-        "model": "openai-codex/gpt-6.2-sol"
+        "model": "llama-swap/qwen4-35b-a3b-ista-iq2s-64k"
       },
       "oracle": {
-        "model": "openai-codex/gpt-6.2-sol"
+        "model": "llama-swap/qwen4-35b-a3b-ista-iq2s-64k"
       },
       "delegate": {
-        "model": "openai-codex/gpt-6.2-sol"
+        "model": "llama-swap/qwen4-35b-a3b-ista-iq2s-64k"
       }
     },
-    "defaultModel": "openai-codex/gpt-6.2-sol",
-    "globalConcurrencyLimit": 20
+    "defaultModel": "llama-swap/qwen4-35b-a3b-ista-iq2s-64k",
+    "globalConcurrencyLimit": 1
   },
   "extensionChangelogVersions": {
     "{\"source\":\"npm:pi-web-access@0.48.0\",\"scope\":\"user\"}": "0.48.0",
