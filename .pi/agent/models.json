@@ -33,7 +33,7 @@
             "image"
           ],
           "contextWindow": 65536,
-          "maxTokens": 32768,
+          "maxTokens": 16384,
           "cost": {
             "input": 0,
             "output": 0,
@@ -107,7 +107,7 @@
             "image"
           ],
           "contextWindow": 65536,
-          "maxTokens": 32768,
+          "maxTokens": 16384,
           "cost": {
             "input": 0,
             "output": 0,

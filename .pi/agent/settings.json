@@ -87,6 +87,14 @@
       "llama-swap/ista-qwen38-27b-gsq-rco-iq3-xxs-65k-mtp": {
         "reserveTokens": 24576,
         "keepRecentTokens": 12288
+      },
+      "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k": {
+        "reserveTokens": 16384,
+        "keepRecentTokens": 6144
+      },
+      "llama-swap/qwen4-35b-a3b-ud-q4kxl-64k-gaming": {
+        "reserveTokens": 16384,
+        "keepRecentTokens": 6144
       }
     }
   },
@@ -112,28 +120,34 @@
         "disabled": true
       },
       "scout": {
-        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k"
+        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k",
+        "advertise": true
       },
       "researcher": {
-        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k"
+        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k",
+        "advertise": true
       },
       "evidence-auditor": {
         "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k"
       },
       "worker": {
-        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k"
+        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k",
+        "advertise": true
       },
       "reviewer": {
-        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k"
+        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k",
+        "advertise": true
       },
       "quality-reviewer": {
         "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k"
       },
       "oracle": {
-        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k"
+        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k",
+        "advertise": true
       },
       "delegate": {
-        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k"
+        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k",
+        "advertise": true
       }
     },
     "defaultModel": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k",
