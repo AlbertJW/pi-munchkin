@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """ste-check: approximate ASD-STE100 checker for harness prompts (see ~/.pi/agent/STE_STYLE.md).
 
-Usage: ste-check.py FILE... [--quiet]
+Usage: ste-check.py FILE... [--quiet] [--changed]
 Reports per file: sentences over 20 (instruction) / 25 (description) words, "-ing" verb forms,
 common unapproved words, contractions, e.g./i.e./etc., and paragraphs over 6 sentences.
 Code blocks, inline code, URLs, frontmatter keys and table separators are ignored.
+--changed reports only lines added or changed against git HEAD, so a pre-existing file
+does not block an edit. It finds the repository itself, else ~/.harness-config.git.
 Exit 1 if any finding. It is a heuristic: it does not check the full STE dictionary.
 """
+import os
 import re
+import subprocess
 import sys
 
 UNAPPROVED = {
@@ -67,7 +71,37 @@ def sentences(line):
     return out
 
 
-def check(path, quiet=False):
+def diff_lines(path):
+    """Line numbers added or changed against HEAD, or None when the file cannot be checked this way."""
+    path = os.path.abspath(path)
+    base = os.path.dirname(path)
+    attempts = []          # (git prefix, path in that work tree, directory to run from)
+    root = subprocess.run(['git', '-C', base, 'rev-parse', '--show-toplevel'], capture_output=True, text=True)
+    if root.returncode == 0:
+        top = root.stdout.strip()
+        attempts.append((['git'], os.path.relpath(path, top), top))
+    home = os.path.expanduser('~')
+    bare = os.path.join(home, '.harness-config.git')
+    rel = os.path.relpath(path, home)
+    if os.path.isdir(bare) and not rel.startswith('..'):
+        attempts.append((['git', f'--git-dir={bare}', f'--work-tree={home}'], rel, home))
+    for prefix, rel, cwd in attempts:
+        r = subprocess.run(prefix + ['diff', '-U0', 'HEAD', '--', rel], capture_output=True, text=True, cwd=cwd)
+        if r.returncode != 0:
+            continue
+        if not r.stdout.strip():
+            tracked = subprocess.run(prefix + ['ls-files', '--error-unmatch', '--', rel], capture_output=True, text=True, cwd=cwd)
+            if tracked.returncode != 0:
+                return None          # untracked: every line is new
+        lines = set()
+        for m in re.finditer(r'^@@ -\S+ \+(\d+)(?:,(\d+))? @@', r.stdout, re.M):
+            start, count = int(m.group(1)), int(m.group(2) or 1)
+            lines.update(range(start, start + count))
+        return lines
+    return None
+
+
+def check(path, quiet=False, only=None):
     raw = open(path, encoding='utf-8').read()
     allow = set(w.lower() for m in re.findall(r'ste-ok:([^>\n]*)', raw) for w in m.split())
     lines = strip(raw).split('\n')
@@ -104,6 +138,8 @@ def check(path, quiet=False):
         if para > 6 and not listish:
             findings.append((no, 'paragraph over 6 sentences'))
             para = 0
+    if only is not None:
+        findings = [f for f in findings if f[0] in only]
     if not quiet:
         for no, msg in findings:
             print(f'{path}:{no}: {msg}')
@@ -112,9 +148,14 @@ def check(path, quiet=False):
 
 if __name__ == '__main__':
     quiet = '--quiet' in sys.argv
+    changed = '--changed' in sys.argv
     total = 0
     for p in [a for a in sys.argv[1:] if not a.startswith('--')]:
-        f = check(p, quiet)
+        only = diff_lines(p) if changed else None
+        if changed and only is not None and not only:
+            f = []                      # no line changed against HEAD: nothing to report
+        else:
+            f = check(p, quiet, only)
         total += len(f)
         if quiet:
             print(f'{len(f):5d}  {p}')

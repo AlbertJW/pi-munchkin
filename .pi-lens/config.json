@@ -1,0 +1,19 @@
+{
+  "tools": {
+    "effective_config": {
+      "enabled": false
+    }
+  },
+  "format": {
+    "enabled": false
+  },
+  "autofix": {
+    "enabled": false
+  },
+  "contextInjection": {
+    "requirePreExistingFixes": false
+  },
+  "ignore": [
+    "**/scratch/**"
+  ]
+}

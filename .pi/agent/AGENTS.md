@@ -74,7 +74,7 @@ It tracks these items: the settings, instructions, agents, extensions, skills an
 
 - Do not make `*.pre-*` backup copies of tracked files.
 - A new config file is not tracked until you `add` it.
-- Write new prompts in ASD-STE100. Follow `~/.pi/agent/STE_STYLE.md` and check with `~/.pi/agent/bin/ste-check.py <file>`.
+- Write new prompts in ASD-STE100. Follow `~/.pi/agent/STE_STYLE.md` and check with `~/.pi/agent/bin/ste-check.py <file>`. Add `--changed` to report only your lines, so an old file does not block an edit.
 
 ## Evidence and reports
 
