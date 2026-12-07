@@ -36,6 +36,9 @@ export default function (pi: any) {
 
         const prefs = readJson('model-prefs.json')
         prefs.reviewer = mode.reviewer
+        // the auto-reviewer maps a session provider to a model; in local mode that must be local too,
+        // otherwise /reviewer auto would quietly send reviews to a cloud model
+        if (mode.autoMap) prefs.autoMap = mode.autoMap
         writeJson('model-prefs.json', prefs)
 
         const ok = await pi.setModel(model)

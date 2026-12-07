@@ -5,6 +5,12 @@
       "mode": "fixed",
       "model": "claude-bridge/claude-opus-5-5"
     },
+    "autoMap": {
+      "openai-codex": "claude-bridge/claude-sonnet-5-5",
+      "claude-bridge": "openai-codex/gpt-6.2-sol",
+      "anthropic": "openai-codex/gpt-6.2-sol",
+      "*": "openai-codex/gpt-6.2-sol"
+    },
     "subagentsProfile": "cloud"
   },
   "local": {
@@ -12,6 +18,9 @@
     "reviewer": {
       "mode": "fixed",
       "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k"
+    },
+    "autoMap": {
+      "*": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k"
     },
     "subagentsProfile": "local"
   }
