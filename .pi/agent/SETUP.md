@@ -273,3 +273,9 @@ Audit of 124 sessions (45.5M chars of tool output): `read` 31%, `bash` 28% (a qu
 - `APPEND_SYSTEM.md`: headings first (`rg -n '^#'`) for Markdown over ~300 lines; use `read`, not bash dumps.
 - Live check (Haiku via bridge): hook fired; write result 51 chars; model chose `read` with offset/limit.
 - TokenScalpel reviewed and not adopted: AGPL-3.0, regex outliner, duplicates pi-lens `read_symbol`/`module_report`; exact command re-runs were 0.8% of bash output here.
+
+### Follow-up (2026-12-08, later)
+- Skills hidden in pi (0–2 real reads in 312 sessions): ~/.agents/skills code-review, codebase-design, domain-modeling, handoff, implement, pr, prototype, tdd; pi-lens package skills (`"skills": []`). Skills block 9.1K → 6.0K chars. Re-enable by removing the `-path` entry in settings.json `skills`.
+- `npm:@agent-sh/computer-use-linux@0.7.59` pinned → no registry check at start. Bump by hand.
+- 57 `*.pre-*` copies archived in harness-git 3a6b1f1, then deleted. Recover: `git --git-dir=~/.harness-config.git show 3a6b1f1:.pi/agent/<file>`.
+- STE_STYLE.md + bin/ste-check.py deleted. Extension model-facing text (delegation-nudge, bash-read-nudge, local-gpu-guard, model-picker, plain-english) → caveman + causal chains. plain-english still tells the rewriter to output normal sentences.
