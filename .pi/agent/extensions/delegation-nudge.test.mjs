@@ -391,7 +391,7 @@ test('active gate suppresses the call note but keeps context and volume notes', 
   const note = pi.result('read', 'x'.repeat(100_000)).content.at(-1).text
   assert.doesNotMatch(note, /direct tool calls/)
   assert.match(note, /raw tool output/)
-  assert.match(note, /context is about 100k tokens/)
+  assert.match(note, /Context ~100k tokens/)
 })
 
 test('gate records session and model markers with worker model fallback', async (t) => {

@@ -531,15 +531,15 @@ export default function (pi) {
     let note
     if (!info.ref) {
       note = failed
-        ? `\n\n[model-picker] The review with the same model (${info.why}) also did not finish. Report that the review was not available.`
-        : `\n\n[model-picker] The session model ${short(info.parent)} did the review: ${info.why}. In your final ` +
-          `answer, say that the review used the same model because ${short(info.skipped)} was not available.`
+        ? `\n\n[model-picker] Same-model review (${info.why}) also failed → tell user: review not available.`
+        : `\n\n[model-picker] Session model ${short(info.parent)} did review: ${info.why}. ` +
+          `Final answer: say review used same model because ${short(info.skipped)} unavailable.`
     } else if (failed) {
       const until = markFailed(info.ref, text)
       note =
-        `\n\n[model-picker] The review ran on ${info.ref} (${info.why}) and did not finish. Run it one more time ` +
-        `with model "inherit". That is now the session model ${short(info.parent)}. Pi does not use ${short(info.ref)} until ` +
-        `${clock(until)}. In your final answer, say that the review used the same model because ${short(info.ref)} was not available.`
+        `\n\n[model-picker] Review on ${info.ref} (${info.why}) failed → ${short(info.ref)} benched until ${clock(until)}. ` +
+        `Rerun once with model "inherit" (= session model ${short(info.parent)}). ` +
+        `Final answer: say review used same model because ${short(info.ref)} unavailable.`
       if (ctx) updateStatus(ctx)
     } else note = `\n\n[model-picker] ${info.ref} did the review (${info.why}).`
     return {

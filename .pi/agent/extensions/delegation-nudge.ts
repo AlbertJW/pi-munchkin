@@ -168,28 +168,28 @@ function blockCall(tool: string, why: string): GateDecision {
   return {
     allow: false,
     debit: 0,
-    reason: `The Lead gate blocked \`${tool}\`. ${why}\n` +
-      'Give the work to a subagent:\n- `scout` for reads\n- `worker` for edits, builds and tests\n- `researcher` for the web\n' +
-      'Include all 7 parts of the brief from `APPEND_SYSTEM.md`. Name an output file.\n' +
-      'The user can type `/direct` to permit direct work for one prompt.',
+    reason: `Lead gate blocked \`${tool}\`. ${why}\n` +
+      'Hand off → subagent:\n- `scout` = reads\n- `worker` = edits, builds, tests\n- `researcher` = web\n' +
+      'Brief = all 7 parts (`APPEND_SYSTEM.md`). Name output file.\n' +
+      'User types `/direct` → direct work OK for one prompt.',
   }
 }
 
 export function decideGateCall(tool: string, input: Record<string, unknown>, state: GateState, opts: GateOptions): GateDecision {
   if (state.mode !== 'gated') return { allow: true, debit: 0, reason: undefined }
   // SoL-Pi action-fusion/index.ts:93–110,133–145 exposes one fused command field: then_run.
-  if (Object.hasOwn(input, 'then_run')) return blockCall(tool, 'Give the build or test to a worker. Do not use `then_run`.')
+  if (Object.hasOwn(input, 'then_run')) return blockCall(tool, 'Give the build or test to a worker. No `then_run`.')
   if (GATE_EXEMPT.has(tool)) return { allow: true, debit: 0, reason: undefined }
   if (READ_TOOLS.has(tool)) {
     if (isAllowedGatePath(input.path, 'read', opts, tool === 'read')) return { allow: true, debit: 0, reason: undefined }
     if (state.readsUsed < opts.readBudget) return { allow: true, debit: 1, reason: undefined }
-    return blockCall(tool, 'No calls remain in the read budget. This tool needs a path in a permitted root.')
+    return blockCall(tool, 'read budget spent → only paths in permitted roots now.')
   }
   if (WRITE_TOOLS.has(tool)) {
     if (isAllowedGatePath(input.path, 'write', opts)) return { allow: true, debit: 0, reason: undefined }
-    return blockCall(tool, 'This tool needs a path in `~/.pi/agent/lead/`.')
+    return blockCall(tool, 'Writes only under `~/.pi/agent/lead/`.')
   }
-  return blockCall(tool, 'The Lead gate does not permit this tool.')
+  return blockCall(tool, 'Lead gate: tool not allowed.')
 }
 
 export async function resolveCrewModel(
@@ -245,9 +245,9 @@ export function contextBand(tokens: number, start = CONTEXT_START, step = CONTEX
 export function volumeNote(chars: number): string {
   const k = Math.round(chars / 4000)
   return (
-    `\n\n[orchestrator] Since the last message of the user, you put about ${k}k tokens of raw tool output into the ` +
-    `main context. A scout must read many files or long logs. Give a brief to a scout (or a worker). Tell it to read ` +
-    `them and to return the important points with file:line references. Then read only those lines.`
+    `\n\n[orchestrator] ~${k}k tokens raw tool output in main context since last user message. ` +
+    `Raw output stays → resent every turn → context rot. Many files / long logs → brief scout (or worker): ` +
+    `read them, return key points + file:line. Then read only those lines.`
   )
 }
 
@@ -259,19 +259,17 @@ export function textLength(content: any[]): number {
 
 export function callNote(count: number): string {
   return (
-    `\n\n[orchestrator] You made ${count} direct tool calls since the last message of the user. You are the ` +
-    `orchestrator. If the rest of this step needs more reads, builds, tests or debug work, give it to a subagent: ` +
-    `scout for research in files, worker for edits, builds and tests, researcher for the web. Give a brief and an ` +
-    `output contract that uses a file. Keep this context for decisions. Continue directly only for one or two more calls.`
+    `\n\n[orchestrator] ${count} direct tool calls since last user message. You = orchestrator. ` +
+    `More reads/builds/tests/debug left → subagent: scout = file research, worker = edits/builds/tests, ` +
+    `researcher = web. Brief + file output contract. This context = decisions only. Max 1-2 more direct calls.`
   )
 }
 
 export function contextNote(tokens: number): string {
   const k = Math.round(tokens / 1000)
   return (
-    `\n\n[orchestrator] The context is about ${k}k tokens. Pi sends all that you read now again in each turn, and ` +
-    `compaction makes it unclear. Give the remaining work to subagents. Write the decisions and open items to the ` +
-    `notes file of the task. At the next milestone that you examined, suggest /blackhole to the user.`
+    `\n\n[orchestrator] Context ~${k}k tokens. Every read now → resent each turn → compaction blurs it. ` +
+    `Rest of work → subagents. Decisions + open items → task notes file. Next verified milestone → suggest /blackhole to user.`
   )
 }
 

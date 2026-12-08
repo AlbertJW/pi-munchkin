@@ -210,11 +210,10 @@ export default function (pi) {
       return {
         block: true,
         reason:
-          `Blocked by local-gpu-guard: ${why}. You run on the local model ${ctx.model.id}. This command can unload it. ` +
-          `Then your next turn waits some minutes for a cold reload. Do the work without calls to local models. ` +
-          `Read-only router checks, for example /running, are permitted. Or leave this step for the user. ` +
-          `Make sure that the command does not load, unload or restart a local model (for example, the tests use stubs). ` +
-          `Then run it again with the prefix GPU_GUARD_OK=1.`,
+          `Blocked by local-gpu-guard: ${why}. You run on local model ${ctx.model.id}. ` +
+          `Command loads other model → yours unloaded → next turn waits minutes for cold reload. ` +
+          `Do work without local model calls. Read-only router checks (/running) OK. Or leave step for user. ` +
+          `Sure command never loads/unloads/restarts a model (e.g. tests use stubs) → rerun with prefix GPU_GUARD_OK=1.`,
       }
     }
     const running = await loaded()
@@ -232,7 +231,7 @@ export default function (pi) {
     const note =
       `\n\n[local-gpu-guard] This command unloaded your own model (${ctx.model.id}) from the local router` +
       (now.length ? `. Now ${now.join(', ')} is loaded` : '') +
-      `. The next turn needs a cold reload with no prompt cache. Do not run this type of command again in this session.`
+      `. Next turn = cold reload, no prompt cache. Never run this kind of command again this session.`
     return {
       content: [...(event.content || []), { type: 'text', text: note }],
       details: event.details,

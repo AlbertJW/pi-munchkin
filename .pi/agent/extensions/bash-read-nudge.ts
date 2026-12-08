@@ -1,4 +1,3 @@
-// ste-ok: leading model-facing
 // bash-read-nudge (2026-12-08).
 //
 // A token audit of 124 sessions found that bash file dumps (cat, sed -n, head) were about a quarter of all bash
@@ -9,7 +8,7 @@
 // Only a single plain command is refused (an optional leading `cd DIR &&` is permitted). Pipelines, chains,
 // redirects, heredocs, globs, tail (logs) and multi-file commands pass unchanged. Prefix READ_OK=1 to bypass.
 //
-// ASD-STE100 (see ~/.pi/agent/STE_STYLE.md) for the model-facing text.
+// Model-facing text: caveman + causal chains (see ~/.pi/agent/AGENTS.md "Prompt style").
 
 const OVERRIDE = /^\s*READ_OK=1\b/
 
@@ -99,10 +98,9 @@ export default function (pi: any) {
     return {
       block: true,
       reason:
-        `Blocked by bash-read-nudge: this command only shows a file. Use ${suggestionText(s)} in its place. ` +
-        '`read` gives anchors for `replace` and `insert`, and it limits large output. ' +
-        'For code, `read_symbol` or `module_report` can give less text. ' +
-        'Put `READ_OK=1 ` before the command only if the user asked for that exact shell command.',
+        `Blocked by bash-read-nudge: bash file dump → no anchors, no output cap. Use ${suggestionText(s)}. ` +
+        '`read` → anchors for `replace`/`insert`, large output capped. Code → `read_symbol` or `module_report` = less text. ' +
+        'Prefix `READ_OK=1 ` only if user asked for that exact shell command.',
     }
   })
 }
