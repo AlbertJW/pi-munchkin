@@ -1,0 +1,26 @@
+# Agent-wide conventions
+
+## Local models
+
+The local model catalog is now owned by the separate LLM setup agent. Read
+`~/.pi/agent/models.json` for the current profiles, contexts, and compaction budgets rather than
+trusting this file; the list changes. Prefer one resident model per task: loading another evicts
+the first (TTL 15 min). When a profile supports only `xhigh` thinking, pass that level explicitly.
+
+## Session hygiene
+
+- **Start a new session after package, extension, or tool-config changes.** Pi records the tool
+  set at session start; a resumed session keeps its old surface even when new configs are live.
+- **Break long work into user turns.** VCC cuts on user-turn boundaries; a single giant prompt
+  with 40+ autonomous tool calls can re-compact the same prefix and produce duplicate summaries.
+  For such a session, run `/pi-vcc keep:0` at phase boundaries instead of relying on keep:1.
+- **Checkpoint to a file.** On work likely to exceed ~15 tool calls, write verified findings to
+  the task's named report as you go, so a crash does not lose the result. Projects that already
+  have an `agents/scratch/` keep durable notes there.
+- **Do not switch models mid-phase.** Each switch can cost a full prompt prefill; choose one model
+  per phase unless a capability gap forces a change.
+
+## Evidence and reporting
+
+Claims about system state need a command output, file path, or test result behind them. State what
+was verified, what was not, and what remains. Prefer a reversible step and name the undo.

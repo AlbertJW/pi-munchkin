@@ -1,0 +1,69 @@
+{
+  "mcpServers": {
+    "godot": {
+      "type": "stdio",
+      "command": "~/.local/share/pi-node/node-v22.22.3-linux-x64/bin/node",
+      "args": [
+        "~/AI-Media-Control/research/godot-mcp-audit/build/index.js"
+      ],
+      "env": {
+        "GODOT_PATH": "~/.local/bin/godot4",
+        "DISPLAY": ":1"
+      },
+      "exposure": "deferred",
+      "timeout": 120
+    },
+    "pob": {
+      "command": "~/game/pob-mcp-integration/run-server.sh",
+      "exposure": "deferred",
+      "description": "Read saved Path of Building builds and simulate changes in a separate real PoB calculation engine; original builds are read-only.",
+      "timeout": 120,
+      "toolExposure": {
+        "list_builds": "direct",
+        "lua_load_build": "direct",
+        "lua_get_build_snapshot": "direct",
+        "lua_get_stats": "direct",
+        "get_build_stats": "deferred",
+        "get_build_notes": "deferred",
+        "compare_builds": "deferred",
+        "start_watching": "deferred",
+        "stop_watching": "deferred",
+        "watch_status": "deferred",
+        "get_recent_changes": "deferred",
+        "lua_start": "deferred",
+        "lua_stop": "deferred",
+        "lua_get_capabilities": "deferred",
+        "lua_reload_build": "deferred",
+        "lua_get_build_info": "deferred",
+        "lua_get_tree": "deferred",
+        "get_equipped_items": "deferred",
+        "get_skill_setup": "deferred",
+        "get_config": "deferred",
+        "list_specs": "deferred",
+        "list_item_sets": "deferred",
+        "search_tree_nodes": "deferred",
+        "set_character_level": "deferred",
+        "select_spec": "deferred",
+        "select_item_set": "deferred",
+        "update_tree_delta": "deferred",
+        "lua_set_tree": "deferred",
+        "add_item": "deferred",
+        "add_multiple_items": "deferred",
+        "toggle_flask": "deferred",
+        "set_main_skill": "deferred",
+        "set_gem_level": "deferred",
+        "set_gem_quality": "deferred",
+        "toggle_gem": "deferred",
+        "toggle_socket_group": "deferred",
+        "create_socket_group": "deferred",
+        "add_gem": "deferred",
+        "remove_gem": "deferred",
+        "remove_skill": "deferred",
+        "setup_skill_with_gems": "deferred",
+        "set_config": "deferred",
+        "set_enemy_stats": "deferred",
+        "*": "hidden"
+      }
+    }
+  }
+}

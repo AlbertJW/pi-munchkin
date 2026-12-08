@@ -1,0 +1,8 @@
+{
+  "globalConcurrencyLimit": 1,
+  "maxSubagentSpawnsPerSession": 16,
+  "maxSubagentSpawnsPerRun": 8,
+  "maxActiveAsyncRunsPerSession": 1,
+  "timeoutMs": 1800000,
+  "checkpointBeforeDeadlineMs": 300000
+}

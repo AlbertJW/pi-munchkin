@@ -1,0 +1,66 @@
+{
+  "compaction": "manual",
+  "compactionEngine": "blackhole",
+  "compactionSummaryMode": "default",
+  "tailBehavior": "pi-default",
+  "contextPressureFallback": "vcc",
+  "showPreCompactionMessage": true,
+  "midRunCompaction": "off",
+  "compactAfterTokens": 0,
+  "compactAfterRatio": 0,
+  "compactReserveTokens": 16384,
+  "compactAfterPreset": "default",
+  "retainedToolOutputMaxTokens": 20000,
+  "recallResponseMaxChars": 48000,
+  "memory": true,
+  "sessionFallback": false,
+  "observeAfterTokens": 20000,
+  "reflectAfterTokens": 30000,
+  "observationsPoolMaxTokens": 20000,
+  "reflectionsPoolMaxTokens": 8000,
+  "observerChunkMaxTokens": 40000,
+  "agentMaxTurns": 12,
+  "providerIdleTimeoutMs": 0,
+  "workerAttemptTimeoutMs": 0,
+  "model": {
+    "provider": "groq",
+    "id": "llama-3.1-8b-instant",
+    "thinking": "off",
+    "cooldownHours": 1
+  },
+  "observerModel": {
+    "provider": "openrouter",
+    "id": "nvidia/nemotron-3-super-120b-a12b:free",
+    "thinking": "low",
+    "cooldownHours": 6
+  },
+  "observerFallbackModels": [
+    { "provider": "openrouter", "id": "google/gemma-4-31b-it:free", "thinking": "off", "cooldownHours": 6 }
+  ],
+  "reflectorModel": {
+    "provider": "openrouter",
+    "id": "nvidia/nemotron-3-super-120b-a12b:free",
+    "thinking": "low",
+    "cooldownHours": 6
+  },
+  "reflectorFallbackModels": [
+    { "provider": "openrouter", "id": "google/gemma-4-31b-it:free", "thinking": "off", "cooldownHours": 6 }
+  ],
+  "dropperModel": {
+    "provider": "openrouter",
+    "id": "google/gemma-4-26b-a4b-it:free",
+    "thinking": "off",
+    "cooldownHours": 6
+  },
+  "dropperFallbackModels": [
+    { "provider": "groq", "id": "llama-3.1-8b-instant", "thinking": "off", "cooldownHours": 1 }
+  ],
+  "fullFoldAlways": true,
+  "reflectionTimestamps": true,
+  "reflectionSupersedes": false,
+  "observeOnShutdown": false,
+  "statusBar": true,
+  "showWorkerNotifications": true,
+  "debug": false,
+  "debugLog": false
+}

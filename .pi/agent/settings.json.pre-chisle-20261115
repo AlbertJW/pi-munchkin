@@ -1,0 +1,126 @@
+{
+  "lastChangelogVersion": "1.4.0",
+  "defaultProvider": "openai-codex",
+  "defaultModel": "gpt-5.6-sol",
+  "defaultThinkingLevel": "medium",
+  "theme": "dark",
+  "skills": [
+    "-~/.agents/skills/ask-matt",
+    "-~/.agents/skills/chief-of-staff",
+    "-~/.agents/skills/claude-handoff",
+    "-~/.agents/skills/git-guardrails-claude-code",
+    "-~/.agents/skills/grill-me",
+    "-~/.agents/skills/grill-with-docs",
+    "-~/.agents/skills/grilling",
+    "-~/.agents/skills/implement-spec",
+    "-~/.agents/skills/improve-codebase-architecture",
+    "-~/.agents/skills/loop-me",
+    "-~/.agents/skills/migrate-to-shoehorn",
+    "-~/.agents/skills/retro",
+    "-~/.agents/skills/scaffold-exercises",
+    "-~/.agents/skills/setup-matt-pocock-skills",
+    "-~/.agents/skills/setup-pre-commit",
+    "-~/.agents/skills/setup-ts-deep-modules",
+    "-~/.agents/skills/teach",
+    "-~/.agents/skills/to-questionnaire",
+    "-~/.agents/skills/to-spec",
+    "-~/.agents/skills/to-tickets",
+    "-~/.agents/skills/triage",
+    "-~/.agents/skills/wait-what",
+    "-~/.agents/skills/wayfinder",
+    "-~/.agents/skills/wizard",
+    "-~/.agents/skills/writing-beats",
+    "-~/.agents/skills/writing-for-agents",
+    "-~/.agents/skills/writing-fragments",
+    "-~/.agents/skills/writing-shape",
+    "-~/.pi/agent/skills/dev-skills/activated/coordinate-work",
+    "-~/.pi/agent/skills/dev-skills/activated/design-skill",
+    "-~/.pi/agent/skills/dev-skills/activated/design-time-triggered-skill",
+    "-~/.pi/agent/skills/dev-skills/activated/design-validation",
+    "-~/.pi/agent/skills/dev-skills/activated/diagnose-and-repair",
+    "-~/.pi/agent/skills/dev-skills/activated/indefinite-loop",
+    "-~/.pi/agent/skills/dev-skills/activated/install-dev-skills",
+    "-~/.pi/agent/skills/dev-skills/activated/operate-workflow",
+    "-~/.pi/agent/skills/dev-skills/activated/polish-docs",
+    "-~/.pi/agent/skills/dev-skills/passive/contract-discipline",
+    "-~/.pi/agent/skills/dev-skills/passive/documentation-style",
+    "-~/.pi/agent/skills/dev-skills/passive/evidence-discipline",
+    "-~/.pi/agent/skills/dev-skills/passive/git-discipline",
+    "-~/.pi/agent/skills/dev-skills/passive/scratch-space",
+    "-~/.pi/agent/skills/dev-skills/passive/testing-doctrine",
+    "-~/.pi/agent/skills/dev-skills/triggered/maintain-scratch",
+    "-~/.pi/agent/skills/dev-skills/triggered/refine-skill"
+  ],
+  "packages": [
+    "npm:@juicesharp/rpiv-ask-user-question@2.13.9",
+    "npm:pi-web-access@0.46.0",
+    {
+      "source": "npm:pi-subagents@0.79.2",
+      "skills": [
+        "skills/pi-subagents"
+      ]
+    },
+    {
+      "source": "npm:pi-lens@4.4.4",
+      "skills": [
+        "skills/pi-lens-ast-grep",
+        "skills/pi-lens-lsp-navigation"
+      ]
+    },
+    "npm:@juicesharp/rpiv-todo@2.13.9",
+    "npm:@narumitw/pi-plan-mode@0.59.4",
+    "git:github.com/NVlabs/SoL-Pi@219568034fa54ed121ede80961655e33dfb9d0e3",
+    "npm:@jordyvanvorselen/pi-claude-rules@0.1.2",
+    "npm:pi-caveman-think@1.0.0",
+    "npm:pi-hashline-edit-pro@6.5.0",
+    "npm:pi-blackhole@0.5.15",
+    "npm:pi-background@0.4.0",
+    "npm:@agent-sh/computer-use-linux"
+  ],
+  "compaction": {
+    "enabled": true,
+    "reserveTokens": 32768,
+    "keepRecentTokens": 12288,
+    "modelOverrides": {
+      "llama-swap/swift15-qwen38-27b-gsq-rco-iq3-xxs-65k-mtp": {
+        "reserveTokens": 16384,
+        "keepRecentTokens": 12288
+      },
+      "llama-swap/ista-qwen38-27b-gsq-rco-iq3-xxs-65k-mtp": {
+        "reserveTokens": 16384,
+        "keepRecentTokens": 12288
+      },
+      "llama-swap/strata-qwen38-flash-next-gyro-s-128k": {
+        "reserveTokens": 16384,
+        "keepRecentTokens": 16384
+      },
+      "llama-swap/tiel": {
+        "reserveTokens": 16384,
+        "keepRecentTokens": 16384
+      }
+    }
+  },
+  "subagents": {
+    "defaultThinking": "medium",
+    "agentOverrides": {
+      "claude-code": {
+        "disabled": true
+      },
+      "claude-code-writer": {
+        "disabled": true
+      },
+      "cursor-agent": {
+        "disabled": true
+      },
+      "cursor-agent-writer": {
+        "disabled": true
+      },
+      "codex-exec": {
+        "disabled": true
+      },
+      "codex-exec-writer": {
+        "disabled": true
+      }
+    }
+  }
+}
