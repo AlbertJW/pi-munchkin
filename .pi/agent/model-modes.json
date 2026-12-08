@@ -1,0 +1,35 @@
+{
+  "cloud": {
+    "model": "claude-bridge/claude-opus-5-5",
+    "reviewer": {
+      "mode": "fixed",
+      "model": "claude-bridge/claude-opus-5-5"
+    },
+    "autoMap": {
+      "openai-codex": "claude-bridge/claude-sonnet-5-5",
+      "claude-bridge": "openai-codex/gpt-6.2-sol",
+      "anthropic": "openai-codex/gpt-6.2-sol",
+      "*": "openai-codex/gpt-6.2-sol"
+    },
+    "subagentsProfile": "cloud",
+    "subagentConfig": {
+      "globalConcurrencyLimit": 20,
+      "maxActiveAsyncRunsPerSession": 2
+    }
+  },
+  "local": {
+    "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-128k",
+    "reviewer": {
+      "mode": "fixed",
+      "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-128k"
+    },
+    "autoMap": {
+      "*": "llama-swap/qwen4-35b-a3b-strata-q4kxl-128k"
+    },
+    "subagentsProfile": "local",
+    "subagentConfig": {
+      "globalConcurrencyLimit": 1,
+      "maxActiveAsyncRunsPerSession": 1
+    }
+  }
+}

@@ -1,0 +1,253 @@
+healthCheckTimeout: 300
+logLevel: info
+logTimeFormat: rfc3339
+logToStdout: both
+metricsMaxInMemory: 500
+captureBuffer: 0
+startPort: 18100
+sendLoadingState: true
+includeAliasesInList: false
+globalTTL: 900
+performance:
+  enable: true
+  every: 5s
+macros:
+  server: ~/LLM/llama.cpp/build/bin/llama-server
+models:
+  qwen4-35b-a3b-strata-q4kxl-128k:
+    name: Qwen4 35B-A3B UD-Q4_K_XL on Strata 128K (default)
+    description: "Default local model - Qwen4-35B-A3B unsloth UD-Q4_K_XL on Strata 0.2.28's qwen4exp engine (built for sm_61 with a local nvcc 12.0 patch, ~/LLM/patches/strata-0.2.28-nvcc12.0-dotg.patch), trunk view + pack in models/qwen4-strata, Q8_0 n-gram table, both cards (layer split), 128K int8 KV, MTP spec 3, route tail skip off, vision on CPU (strata-vision). Holds ~24 GB RAM. Fills both cards: a game on the display card makes it fail to load; use qwen4-gaming then"
+    aliases:
+    - qwen4
+    - qwen4-35b
+    - qwen4-strata
+    ttl: 3600
+    concurrencyLimit: 4
+    checkEndpoint: /v1/models
+    env:
+    - STRATA_ROUTE_TAIL_SKIP=0
+    cmd: >-
+      ~/LLM/strata-0.2.28/.venv/bin/python ~/LLM/strata-0.2.28/terminal/serve/server.py
+      --engine strata --config ~/LLM/models/qwen4-strata/serve-2gpu.json
+      --host 127.0.0.1 --port ${PORT} --gpu 1,0 --no-api-key --offline
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - text
+      tools: true
+      context: 131072
+    metadata:
+      engine: strata-qwen4exp
+      context_length: 131072
+      client_max_tokens: 16384
+      client_thinking_level_map:
+        medium: high
+        xhigh: xhigh
+        max: xhigh
+      quantization: UD-Q4_K_XL (unsloth), Strata trunk view + pack, MTP rt (Q8_0 experts)
+      kv_precision: int8
+      reasoning: true
+      tool_calling: true
+      vision_projector: F16-CPU (strata-vision)
+      speculative_decoding: native-MTP spec 3
+      measured: "2026-12-07 (benchmark-results/20261207-qwen4-strata) - 16K prompt ~533 tok/s prefill, ~51 tok/s decode (both cards); gate 21/22, hard reasoning 18/20, hard coding 13/16 as graded (seeds 7/11); passkeys at 51K found (374 tok/s fill); ~24 GB RAM"
+  qwen4-35b-a3b-ud-q4kxl-128k:
+    name: Qwen4 35B-A3B UD-Q4_K_XL 128K (quality)
+    description: Qwen4-35B-A3B (2026-12-03) unsloth UD-Q4_K_XL with the Q8_0 n-gram table, llama.cpp v1.1.1, 128K f16 KV,
+      reasoning effort high (template default), MTP2, experts in pinned host RAM, layers 35-40 experts static on CUDA0 (40 = built-in MTP layer), 70/30 split with ubatch 1024 to leave the display card ~1.8 GiB free, 1.25 GiB GPU expert cache (CPU computes 90% of misses), vision on CPU
+    aliases:
+    - qwen4-quality
+    ttl: 3600
+    concurrencyLimit: 4
+    checkEndpoint: /health
+    cmd: >-
+      ${server} --host 127.0.0.1 --port ${PORT}
+      -m ~/LLM/models/qwen4/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+      --ple ~/LLM/models/qwen4/ngram-q8/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
+      --mmproj ~/LLM/models/qwen4/mmproj-F16.gguf --mmproj-device none
+      --spec-type draft-mtp --spec-draft-n-max 2 --spec-draft-n-ubatch 256
+      --device CUDA1,CUDA0 -sm layer -ts 0.70,0.30 -ngl 99 --fit off
+      -ot 'blk\.(3[5-9]|40)\.ffn_(up|down|gate|gate_up)_(ch|)exps=CUDA0' -cmoe --moe-cache-mib 1280 --moe-cache-cpu-share 0.9
+      -ot per_layer_token_embd=CPU --load-mode none --lazy-mode on
+      -t 8 -tb 8 -c 131072 -np 1 -b 2048 -ub 1024
+      --cache-ram 1024 --cache-prompt --no-cache-idle-slots
+      -ctk f16 -ctv f16 -ctkd q8_0 -ctvd q8_0 --flash-attn on
+      --jinja --no-ui
+      --reasoning-format deepseek --reasoning-preserve
+      --temp 1.0 --top-k 20 --top-p 0.95 --min-p 0 --presence-penalty 0 --repeat-penalty 1.0
+      --alias qwen4-35b-a3b-ud-q4kxl-128k
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - text
+      tools: true
+      context: 131072
+    metadata:
+      engine: llama.cpp
+      context_length: 131072
+      client_max_tokens: 32768
+      client_thinking_level_map:
+        medium: high
+        xhigh: xhigh
+        max: xhigh
+      quantization: UD-Q4_K_XL (unsloth), MTP Q8_0
+      kv_precision: f16 (MTP draft context q8_0)
+      reasoning: true
+      tool_calling: true
+      vision_projector: F16-CPU
+      speculative_decoding: native-MTP-head-n2
+      measured: 2026-12-04 (benchmark-results/20261204-qwen4, -quality), 2026-12-05 placement (benchmark-results/20261204-qwen4-placement, -longctx) - 16K prompt ~293 tok/s prefill, ~28 tok/s decode (built-in MTP layer, -ts 0.70,0.30 -ub 1024 so the display card keeps ~1.8 GiB free for games); at 120K depth ~147 tok/s fill, ~15.5 tok/s decode, passkeys found; KLD 0 vs q8-table+f16-KV reference
+  qwen4-35b-a3b-ud-q4kxl-64k-gaming:
+    name: Qwen4 35B-A3B UD-Q4_K_XL 64K (gaming)
+    description: Gaming profile - Qwen4-35B-A3B unsloth UD-Q4_K_XL with the Q8_0 n-gram table, 64K f16 KV, built-in MTP2, experts in pinned host RAM, layers 35-40 experts static on CUDA0, 70/30 split with ubatch 1024, 2 GiB GPU expert cache; leaves ~2.6 GiB free on the display card (CUDA1) for games
+    aliases:
+    - qwen4-gaming
+    ttl: 3600
+    concurrencyLimit: 4
+    checkEndpoint: /health
+    cmd: >-
+      ${server} --host 127.0.0.1 --port ${PORT}
+      -m ~/LLM/models/qwen4/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+      --ple ~/LLM/models/qwen4/ngram-q8/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf
+      --mmproj ~/LLM/models/qwen4/mmproj-F16.gguf --mmproj-device none
+      --spec-type draft-mtp --spec-draft-n-max 2 --spec-draft-n-ubatch 256
+      --device CUDA1,CUDA0 -sm layer -ts 0.70,0.30 -ngl 99 --fit off
+      -ot 'blk\.(3[5-9]|40)\.ffn_(up|down|gate|gate_up)_(ch|)exps=CUDA0' -cmoe --moe-cache-mib 2048 --moe-cache-cpu-share 0.9
+      -ot per_layer_token_embd=CPU --load-mode none --lazy-mode on
+      -t 8 -tb 8 -c 65536 -np 1 -b 2048 -ub 1024
+      --cache-ram 1024 --cache-prompt --no-cache-idle-slots
+      -ctk f16 -ctv f16 -ctkd q8_0 -ctvd q8_0 --flash-attn on
+      --jinja --no-ui
+      --reasoning-format deepseek --reasoning-preserve
+      --temp 1.0 --top-k 20 --top-p 0.95 --min-p 0 --presence-penalty 0 --repeat-penalty 1.0
+      --alias qwen4-35b-a3b-ud-q4kxl-64k-gaming
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - text
+      tools: true
+      context: 65536
+    metadata:
+      engine: llama.cpp
+      context_length: 65536
+      client_max_tokens: 16384
+      client_thinking_level_map:
+        medium: high
+        xhigh: xhigh
+        max: xhigh
+      quantization: UD-Q4_K_XL (unsloth), MTP Q8_0
+      kv_precision: f16 (MTP draft context q8_0)
+      reasoning: true
+      tool_calling: true
+      vision_projector: F16-CPU
+      speculative_decoding: native-MTP-head-n2
+      measured: 2026-12-06 (benchmark-results/20261206-qwen4-q4km) - 16K prompt ~300 tok/s prefill, ~30 tok/s decode, display card ~5.5 GB used; at 60K depth passkeys found, ~19 tok/s decode (1.25 GiB cache run)
+  ista-qwen38-27b-gsq-rco-iq3-xxs-65k-mtp:
+    name: ISTA 27B
+    description: Qwen3.8 27B ISTA IQ3_XXS, 64K, MTP, vision
+    aliases:
+    - ista-iq3
+    - iq3
+    - gsq
+    ttl: 3600
+    concurrencyLimit: 4
+    cmd: ${server} --host 127.0.0.1 --port ${PORT} --device CUDA1,CUDA0 --split-mode layer -ts 0.46,0.54 -t 8 -tb 8 -c 65536 -np 1 -b 512 -ub 256 --cache-ram 6144 --cache-prompt --no-cache-idle-slots --load-mode dio --jinja --chat-template-file ~/LLM/models/templates/qwen-sharp/chat_template-v22.5.0.jinja --no-ui --alias ista-qwen38-27b-gsq-rco-iq3-xxs-65k-mtp -m ~/LLM/models/ista/Qwen3.8-27B-GSQ-RCO-IQ3_XXS-mtp.gguf --mmproj ~/LLM/models/ista/mmproj-Qwen3.8-27B-BF16.gguf --mmproj-device none --spec-type draft-mtp --spec-draft-n-max 2 --reasoning on --reasoning-format deepseek --reasoning-preserve --reasoning-effort xhigh --reasoning-budget 16384 --reasoning-budget-message " I have thought about this enough. Time to stop deliberating and give the final answer now." -ctk q4_0 -ctv q4_0 --flash-attn on --temp 1.0 --top-k 20 --top-p 0.95 --min-p 0 --presence-penalty 0 --repeat-penalty 1.0 -ngl 99
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - text
+      tools: true
+      context: 65536
+    metadata:
+      context_length: 65536
+      quantization: GSQ-RCO-IQ3_XXS
+      client_max_tokens: 24576
+      client_thinking_level_map:
+        medium: high
+      reasoning_budget: "16384 thinking tokens, then a stop-and-answer message (user choice 2026-11-18). Reason: at xhigh ISTA
+        wrote a correct solution inside its thought, then kept second-guessing edge cases until the token cap (hard_calc/semver/decode,
+        benchmark-results/groot-20261118/gate-hard). Partial effort A/B (ista-effort-20261118, stopped): medium missed 3 of 9 hard
+        reasoning cases that xhigh passed, hence pi medium is mapped to high (template xhigh) for this profile"
+      max_output_tokens: 32768
+      reasoning: true
+      speculative_decoding: native-MTP-head-n2-no-draft-model
+      tool_calling: true
+      vision_projector: BF16-CPU
+      kv_precision: q4_0
+  gemma4-26b-vision-tagger:
+    name: Gemma 4 26B Vision (heretic)
+    description: Gemma 4 26B A4B IQ4_XS ultra-uncensored heretic + BF16 mmproj. Uncensored frame tagging for scene manifests.
+    aliases:
+    - gemma4-vision
+    - tagger
+    - vision-tagger
+    ttl: 900
+    concurrencyLimit: 4
+    checkEndpoint: /health
+    cmd: ${server} --host 127.0.0.1 --port ${PORT} --device CUDA0,CUDA1 --split-mode layer -ts 0.40,0.60 -t 8 -tb 8 -c 65536 -np 1 -b 2048 -ub 1152 --cache-ram 0 --cache-prompt --no-cache-idle-slots --load-mode dio --jinja --chat-template-file ~/LLM/models/templates/gemma4/gemma4-26b-official-20260709.jinja --reasoning on --reasoning-budget 0 --no-ui --alias gemma4-26b-vision-tagger -m ~/LLM/models/gemma4-26b-her/gemma-4-26B-A4B-it-ultra-uncensored-heretic.i1-IQ4_XS.gguf --mmproj ~/LLM/models/gemma4/mmproj-BF16.gguf --mmproj-device CUDA0 --image-min-tokens 280 --image-max-tokens 1120 -ot 'blk[.]([89]|1[0-9]|2[0-5])[.]ffn_(gate_up|down)_exps[.]=CPU' -ctk f16 -ctv f16 --flash-attn on -ngl 99 -md ~/LLM/models/gemma4/mtp-gemma-4-26B-A4B-it.gguf --spec-type draft-mtp --spec-draft-n-max 2 -ngld 99 -devd CUDA1 --temp 1.0 --top-k 64 --top-p 0.95 --min-p 0
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - text
+      tools: false
+      context: 65536
+    metadata:
+      engine: llama.cpp
+      context_length: 65536
+      quantization: IQ4_XS
+      chat_template: google-official-2026-07-09 (26B variant)
+      vision_projector: BF16-CUDA0
+      image_tokens: 280-1120 (-ub 1152 required, non-causal image attention)
+      kv_precision: f16
+      gpu_expert_layers: 0-7 (CUDA0), 26-29 (CUDA1)
+      speculative_decoding: gemma4-assistant MTP head, n-max 2, on CUDA1 (shares target KV of layers 28-29)
+      reasoning: on; heretic finetune can loop on short counting/JSON prompts, so clients should cap max_tokens
+      sampling: google-official temp 1.0, top-k 64, top-p 0.95, min-p 0
+      purpose: video-frame tagging for scene manifests
+
+  gemma4-26b-agent:
+    name: Gemma 4 26B Agent (heretic)
+    description: Same Gemma 4 26B A4B heretic weights as the vision tagger, set up for agent use in pi (thinking on, tools,
+      vision, 64K f16 KV, 4 GiB RAM prompt cache). The tagger profile is unchanged.
+    aliases:
+    - gemma4-agent
+    - gemma-agent
+    ttl: 3600
+    concurrencyLimit: 4
+    checkEndpoint: /health
+    cmd: ${server} --host 127.0.0.1 --port ${PORT} --device CUDA0,CUDA1 --split-mode layer -ts 0.40,0.60 -t 8 -tb 8 -c 65536 -np 1 -b 2048 -ub 1152 --cache-ram 4096 --cache-prompt --no-cache-idle-slots --load-mode dio --jinja --chat-template-file ~/LLM/models/templates/gemma4/gemma4-26b-official-20260709.jinja --reasoning-format deepseek --no-ui --alias gemma4-26b-agent -m ~/LLM/models/gemma4-26b-her/gemma-4-26B-A4B-it-ultra-uncensored-heretic.i1-IQ4_XS.gguf --mmproj ~/LLM/models/gemma4/mmproj-BF16.gguf --mmproj-device CUDA0 --image-min-tokens 280 --image-max-tokens 1120 -ot 'blk[.]([89]|1[0-9]|2[0-5])[.]ffn_(gate_up|down)_exps[.]=CPU' -ctk f16 -ctv f16 --flash-attn on -ngl 99 -md ~/LLM/models/gemma4/mtp-gemma-4-26B-A4B-it.gguf --spec-type draft-mtp --spec-draft-n-max 2 -ngld 99 -devd CUDA1 --temp 1.0 --top-k 64 --top-p 0.95 --min-p 0
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - text
+      tools: true
+      context: 65536
+    metadata:
+      engine: llama.cpp
+      context_length: 65536
+      quantization: IQ4_XS
+      chat_template: google-official-2026-07-09 (26B variant)
+      vision_projector: BF16-CUDA0
+      kv_precision: f16
+      gpu_expert_layers: 0-7 (CUDA0), 26-29 (CUDA1)
+      speculative_decoding: gemma4-assistant MTP head, n-max 2, on CUDA1
+      reasoning: true
+      reasoning_switch: "llama.cpp default (auto): thinking on unless a request sends reasoning_effort none; pinning it on would make pi thinking-off a no-op"
+      tool_calling: true
+      prompt_cache: 4096 MiB RAM
+      client_sampling:
+        top_k: 64
+      purpose: general agent use in pi on the tagger's weights (only one of the two profiles is loaded at a time)
+

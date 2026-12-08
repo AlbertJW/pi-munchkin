@@ -1,0 +1,6 @@
+#!/bin/sh
+# harness-git — git for the pi/agent harness config (set up 2026-11-19).
+# A bare repository whose work tree is $HOME, so files stay where pi, ptr and the router expect them.
+# Only explicitly added files are tracked; untracked files are hidden from status.
+#   harness-git status | diff | log --oneline | add FILE | commit -m MSG | restore FILE
+exec git --git-dir="$HOME/.harness-config.git" --work-tree="$HOME" "$@"

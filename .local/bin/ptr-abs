@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""ptr-abs — absolute pointer + clicks through /dev/uinput, no ydotool.
+
+ydotoold's -T (touch/EV_ABS) mode exits with status 2 and no message in the
+1.0.3/1.0.4 builds, so absolute positioning cannot go through it. This creates
+its own virtual absolute pointer (EV_ABS over 0..65535) and drives it directly.
+
+    ptr-abs move X Y [--pixels WxH]
+    ptr-abs click X Y [--right|--middle] [--double] [--pixels WxH]
+    ptr-abs abs X Y
+    ptr-abs batch [FILE]        read commands from FILE or stdin
+
+Batch commands (one per line, # comments allowed):
+    move X Y
+    click X Y [right|middle|double]
+    click [right|middle]        click wherever the pointer already is
+    sleep SECONDS
+
+Batch mode keeps ONE device open for the whole sequence: the kernel needs time
+to enumerate a new device after UI_DEV_CREATE, so creating one per action loses
+the first events and costs roughly a second each time.
+"""
+
+import fcntl
+import glob
+import os
+import struct
+import sys
+import time
+
+UI_SET_EVBIT = 0x40045564
+UI_SET_KEYBIT = 0x40045565
+UI_SET_ABSBIT = 0x40045567
+UI_DEV_CREATE = 0x5501
+UI_DEV_DESTROY = 0x5502
+UINPUT_MAX_NAME_SIZE = 80
+ABS_CNT = 64
+
+EV_SYN, EV_KEY, EV_ABS = 0, 1, 3
+ABS_X, ABS_Y = 0, 1
+BTN_LEFT, BTN_RIGHT, BTN_MIDDLE = 0x110, 0x111, 0x112
+SYN_REPORT = 0
+ABS_MAX = 65535
+
+EVENT = struct.Struct("llHHi")  # struct input_event on x86_64: 24 bytes
+DEVICE_NAME = "ptr-abs virtual pointer"
+
+
+def emit(fd, etype, code, value):
+    os.write(fd, EVENT.pack(0, 0, etype, code, value))
+
+
+def wait_for_enumeration(timeout=1.5):
+    """Wait until the kernel and the session have the new device.
+
+    The kernel doc pauses after UI_DEV_CREATE so userspace can detect and
+    initialise the device; events sent before that are simply lost.
+    """
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        for path in glob.glob("/sys/class/input/event*/device/name"):
+            try:
+                with open(path) as fh:
+                    if fh.read().strip() == DEVICE_NAME:
+                        return True
+            except OSError:
+                pass
+        time.sleep(0.02)
+    return False
+
+
+def open_device():
+    fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
+    for ev in (EV_SYN, EV_KEY, EV_ABS):
+        fcntl.ioctl(fd, UI_SET_EVBIT, ev)
+    for key in (BTN_LEFT, BTN_RIGHT, BTN_MIDDLE):
+        fcntl.ioctl(fd, UI_SET_KEYBIT, key)
+    for axis in (ABS_X, ABS_Y):
+        fcntl.ioctl(fd, UI_SET_ABSBIT, axis)
+
+    desc = struct.pack(
+        f"{UINPUT_MAX_NAME_SIZE}sHHHHi",
+        DEVICE_NAME.encode().ljust(UINPUT_MAX_NAME_SIZE, b"\0"),
+        0x03, 0x1, 0x1, 0x1, 0,
+    )
+    absmax = [0] * ABS_CNT
+    absmax[ABS_X] = ABS_MAX
+    absmax[ABS_Y] = ABS_MAX
+    zeros = [0] * ABS_CNT
+    desc += struct.pack(f"{ABS_CNT}i", *absmax)
+    desc += struct.pack(f"{ABS_CNT}i", *zeros)
+    desc += struct.pack(f"{ABS_CNT}i", *zeros)
+    desc += struct.pack(f"{ABS_CNT}i", *zeros)
+    os.write(fd, desc)
+    fcntl.ioctl(fd, UI_DEV_CREATE)
+    if not wait_for_enumeration():
+        print("ptr-abs: device not enumerated within 1.5s; events may be dropped",
+              file=sys.stderr)
+    # The kernel knowing the device is not enough: the compositor (libinput in cosmic-comp) opens it
+    # a little later, and events written before that are silently lost. That is why single
+    # `ptr click` calls did nothing on 2026-11-17 while a batch starting with `sleep 1` worked.
+    time.sleep(float(os.environ.get("PTR_SETTLE", "0.5")))
+    return fd
+
+
+def close_device(fd):
+    time.sleep(0.05)
+    try:
+        fcntl.ioctl(fd, UI_DEV_DESTROY)
+    except OSError:
+        pass
+    os.close(fd)
+
+
+def scale(pixel, extent):
+    if extent <= 1:
+        return 0
+    value = int(round(pixel * ABS_MAX / (extent - 1)))
+    return max(0, min(ABS_MAX, value))
+
+
+def move_to(fd, ax, ay):
+    emit(fd, EV_ABS, ABS_X, ax)
+    emit(fd, EV_ABS, ABS_Y, ay)
+    emit(fd, EV_SYN, SYN_REPORT, 0)
+    time.sleep(0.05)
+
+
+def press(fd, button, repeat=1):
+    for _ in range(repeat):
+        emit(fd, EV_KEY, button, 1)
+        emit(fd, EV_SYN, SYN_REPORT, 0)
+        time.sleep(0.03)
+        emit(fd, EV_KEY, button, 0)
+        emit(fd, EV_SYN, SYN_REPORT, 0)
+        time.sleep(0.03)
+
+
+BUTTONS = {"left": BTN_LEFT, "right": BTN_RIGHT, "middle": BTN_MIDDLE}
+
+
+def run_batch(fd, lines, extent):
+    for raw in lines:
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        parts = line.split()
+        cmd = parts[0].lower()
+
+        if cmd == "sleep":
+            time.sleep(float(parts[1]))
+        elif cmd == "move":
+            x, y = int(parts[1]), int(parts[2])
+            move_to(fd, scale(x, extent[0]), scale(y, extent[1]))
+        elif cmd == "click":
+            nums = [p for p in parts[1:] if p not in BUTTONS and p != "double"]
+            button = BTN_LEFT
+            repeat = 2 if "double" in parts else 1
+            for name, code in BUTTONS.items():
+                if name in parts[1:]:
+                    button = code
+            if len(nums) >= 2:
+                move_to(fd, scale(int(nums[0]), extent[0]),
+                        scale(int(nums[1]), extent[1]))
+            press(fd, button, repeat)
+        else:
+            print(f"ptr-abs batch: unknown command {cmd!r}", file=sys.stderr)
+            return 2
+    return 0
+
+
+def parse(argv):
+    cmd = argv[1]
+    args = argv[2:]
+    extent = (2560, 1440)
+    button = BTN_LEFT
+    repeat = 1
+    coords = []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--pixels" and i + 1 < len(args):
+            w, h = args[i + 1].lower().split("x")
+            extent = (int(w), int(h))
+            i += 2
+        elif a == "--right":
+            button = BTN_RIGHT
+            i += 1
+        elif a == "--middle":
+            button = BTN_MIDDLE
+            i += 1
+        elif a == "--double":
+            repeat = 2
+            i += 1
+        else:
+            coords.append(a)
+            i += 1
+    return cmd, coords, extent, button, repeat
+
+
+def main(argv):
+    if len(argv) < 2:
+        print(__doc__.strip().splitlines()[0], file=sys.stderr)
+        return 2
+
+    cmd, coords, extent, button, repeat = parse(argv)
+
+    if cmd == "batch":
+        lines = open(coords[0]) if coords else sys.stdin
+        fd = open_device()
+        try:
+            return run_batch(fd, lines, extent)
+        finally:
+            close_device(fd)
+
+    if len(coords) != 2:
+        print("ptr-abs: expected X and Y", file=sys.stderr)
+        return 2
+    try:
+        px, py = int(coords[0]), int(coords[1])
+    except ValueError:
+        print("ptr-abs: X and Y must be integers", file=sys.stderr)
+        return 2
+
+    ax = max(0, min(ABS_MAX, px)) if cmd == "abs" else scale(px, extent[0])
+    ay = max(0, min(ABS_MAX, py)) if cmd == "abs" else scale(py, extent[1])
+
+    fd = open_device()
+    try:
+        move_to(fd, ax, ay)
+        if cmd == "click":
+            time.sleep(0.15)  # let the pointer arrive (hover state) before pressing
+            press(fd, button, repeat)
+    finally:
+        close_device(fd)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
