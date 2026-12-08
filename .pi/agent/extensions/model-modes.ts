@@ -30,9 +30,15 @@ export default function (pi: any) {
         const profile = readJson(`profiles/pi-subagents/${mode.subagentsProfile}.json`).subagents
         const settings = readJson('settings.json')
         settings.subagents = { ...(settings.subagents || {}), ...profile, agentOverrides: { ...profile.agentOverrides } }
+        delete settings.subagents.globalConcurrencyLimit // not a settings key; pi-subagents reads it only from config.json
         settings.defaultProvider = provider
         settings.defaultModel = id
         writeJson('settings.json', settings)
+
+        // concurrency lives in extensions/subagent/config.json (read at session start)
+        const subCfgFile = 'extensions/subagent/config.json'
+        const subCfg = { ...readJson(subCfgFile), ...(mode.subagentConfig || {}) }
+        writeJson(subCfgFile, subCfg)
 
         const prefs = readJson('model-prefs.json')
         prefs.reviewer = mode.reviewer
@@ -46,7 +52,7 @@ export default function (pi: any) {
           `${name === 'local' ? 'Local' : 'Cloud'} mode on.`,
           `Model: ${mode.model}${ok ? '' : ' (could not switch this session; new sessions will use it)'}`,
           `Reviewer: ${mode.reviewer.model ?? mode.reviewer.mode}`,
-          `Subagents: profile ${mode.subagentsProfile} (default ${profile.defaultModel}, ${profile.globalConcurrencyLimit} at a time)`,
+          `Subagents: profile ${mode.subagentsProfile} (default ${profile.defaultModel}, ${subCfg.globalConcurrencyLimit} at a time, ${subCfg.maxActiveAsyncRunsPerSession} async run(s); new sessions)`,
         ]
         if (name === 'local') lines.push('Local Qwen4 fills both GPUs: close games first, or pick "Qwen4 ... (gaming)" in /models.')
         ctx.ui.notify(lines.join('\n'), ok ? 'info' : 'warning')

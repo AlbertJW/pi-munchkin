@@ -1,6 +1,5 @@
 {
   "subagents": {
-    "globalConcurrencyLimit": 1,
     "agentOverrides": {
       "claude-code": {
         "disabled": true

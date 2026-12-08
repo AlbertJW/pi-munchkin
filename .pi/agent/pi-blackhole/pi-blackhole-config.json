@@ -7,7 +7,7 @@
   "showPreCompactionMessage": true,
   "midRunCompaction": "resume",
   "compactAfterTokens": 0,
-  "compactAfterRatio": 0.6,
+  "compactAfterRatio": 0.75,
   "compactReserveTokens": 0,
   "compactAfterPreset": "default",
   "retainedToolOutputMaxTokens": 8000,

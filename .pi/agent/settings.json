@@ -158,8 +158,7 @@
         "advertise": true
       }
     },
-    "defaultModel": "llama-swap/qwen4-35b-a3b-strata-q4kxl-128k",
-    "globalConcurrencyLimit": 1
+    "defaultModel": "llama-swap/qwen4-35b-a3b-strata-q4kxl-128k"
   },
   "extensionChangelogVersions": {
     "{\"source\":\"npm:pi-web-access@0.48.0\",\"scope\":\"user\"}": "0.48.0",

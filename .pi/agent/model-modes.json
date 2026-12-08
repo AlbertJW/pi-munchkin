@@ -11,7 +11,11 @@
       "anthropic": "openai-codex/gpt-6.2-sol",
       "*": "openai-codex/gpt-6.2-sol"
     },
-    "subagentsProfile": "cloud"
+    "subagentsProfile": "cloud",
+    "subagentConfig": {
+      "globalConcurrencyLimit": 20,
+      "maxActiveAsyncRunsPerSession": 2
+    }
   },
   "local": {
     "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-128k",
@@ -22,6 +26,10 @@
     "autoMap": {
       "*": "llama-swap/qwen4-35b-a3b-strata-q4kxl-128k"
     },
-    "subagentsProfile": "local"
+    "subagentsProfile": "local",
+    "subagentConfig": {
+      "globalConcurrencyLimit": 1,
+      "maxActiveAsyncRunsPerSession": 1
+    }
   }
 }

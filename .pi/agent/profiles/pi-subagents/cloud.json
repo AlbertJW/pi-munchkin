@@ -51,7 +51,6 @@
         "advertise": true
       }
     },
-    "defaultModel": "openai-codex/gpt-6.2-sol",
-    "globalConcurrencyLimit": 20
+    "defaultModel": "openai-codex/gpt-6.2-sol"
   }
 }
