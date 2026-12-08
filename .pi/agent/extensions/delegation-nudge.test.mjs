@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, dirname } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { resolveEffectiveSubagentModel } from '../npm/node_modules/pi-subagents/src/runs/shared/model-resolution.js'
@@ -69,7 +69,7 @@ const free = { allow: true, debit: 0, reason: undefined }
 
 // These tests drive both the exported policy and the hooks that apply it.
 test('gate off blocks no tools and retains the sixth-call note for claude-bridge', async (t) => {
-  const pi = fakePi(t, { PI_LEAD_GATE: undefined }, 'claude-bridge')
+  const pi = fakePi(t, { PI_LEAD_GATE: '0' }, 'claude-bridge')
   await pi.direct()
   assert.match(pi.notices.at(-1), /gate is off/)
   for (const tool of ['bash', 'chrome_click', 'write', 'rsync', 'read', 'bg_wait']) {
@@ -89,7 +89,7 @@ test('gate off blocks no tools and retains the sixth-call note for claude-bridge
 })
 
 test('local llama-swap sessions get the sixth-call note too', (t) => {
-  const pi = fakePi(t, { PI_LEAD_GATE: undefined }, 'llama-swap')
+  const pi = fakePi(t, { PI_LEAD_GATE: '0' }, 'llama-swap')
   for (let i = 0; i < 5; i++) assert.equal(pi.result('read', 'x'), undefined)
   assert.match(pi.result('read', 'x').content.at(-1).text, /6 direct tool calls/)
 })
@@ -419,7 +419,7 @@ test('gate records session and model markers with worker model fallback', async 
 })
 
 test('an ungated session_start appends gate=off only for a saved file already in the log', (t) => {
-  const pi = fakePi(t, { PI_LEAD_GATE: undefined })
+  const pi = fakePi(t, { PI_LEAD_GATE: '0' })
   const log = join(pi.roots.lead, 'gate-sessions.log')
   const current = join(pi.home, 'session.jsonl')
   pi.ctx.sessionManager.getSessionFile = () => current
@@ -861,4 +861,37 @@ test('GPU guard preserves both result fields and discards unmatched snapshots at
   events.get('agent_settled')()
   assert.equal(await events.get('tool_result')(result, ctx), undefined)
   assert.equal(fetches, 1)
+})
+
+test('the gate is on by default and PI_LEAD_GATE=0 turns it off', (t) => {
+  const on = fakePi(t, { PI_LEAD_GATE: undefined })
+  assert.equal(on.call('bash', { command: 'ls' }).block, true)
+  const off = fakePi(t, { PI_LEAD_GATE: '0' })
+  assert.equal(off.call('bash', { command: 'ls' }), undefined)
+})
+
+test('subagent artifacts of any session directory and skill files are free reads', (t) => {
+  const pi = fakePi(t, { PI_LEAD_GATE_READS: '0' })
+  const artifact = join(pi.agent, 'sessions', '--some-other-cwd--', 'subagent-artifacts', 'run-1', 'out.md')
+  const skill = join(pi.home, '.agents', 'skills', 'research', 'SKILL.md')
+  for (const f of [artifact, skill]) { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, 'x') }
+  assert.equal(pi.call('read', { path: artifact }), undefined)
+  assert.equal(pi.call('read', { path: skill }), undefined)
+  // A session file outside subagent-artifacts is not free.
+  const transcript = join(pi.agent, 'sessions', '--some-other-cwd--', 'main.jsonl')
+  writeFileSync(transcript, 'x')
+  assert.equal(pi.call('read', { path: transcript }).block, true)
+})
+
+test('a gate error fails closed', (t) => {
+  const pi = fakePi(t, {})
+  const input = { get path() { throw new Error('boom') } }
+  assert.equal(pi.call('read', input).block, true)
+})
+
+test('planning and memory tools pass the gate', (t) => {
+  const pi = fakePi(t, {})
+  for (const tool of ['plan_mode_question', 'plan_mode_complete', 'record_observations', 'record_reflections', 'drop_observations', 'todo', 'subagent']) {
+    assert.equal(pi.call(tool), undefined, tool)
+  }
 })

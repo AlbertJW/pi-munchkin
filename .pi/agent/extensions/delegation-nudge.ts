@@ -2,7 +2,7 @@
 
 // delegation-nudge: keep direct work out of the Lead's context so it can plan and decide.
 //
-// PI_LEAD_GATE=1 enables the Lead gate for every model. It permits orchestration, reads in
+// The Lead gate is ON by default for every model (2026-12-08); PI_LEAD_GATE=0 disables it. It permits orchestration, reads in
 // artifact and notes roots, and edits in the Lead notes root. PI_LEAD_GATE_READS sets the
 // budget for other or unresolved reads (default 3). /direct pauses the gate through the next
 // user prompt. The gate is not a sandbox. Neither the gate nor the notes run in subagent children.
@@ -39,13 +39,15 @@ const EXEMPT = new Set([
 const GATE_EXEMPT = new Set([
   'subagent', 'subagents_enable', 'subagent_supervisor', 'contact_supervisor',
   'ask_user_question', 'todo', 'recall', 'obs_recall', 'bg_status',
+  // pi-plan-mode and pi-blackhole memory tools: planning and notes, no file or shell access.
+  'plan_mode_question', 'plan_mode_complete', 'record_observations', 'record_reflections', 'drop_observations',
 ])
 const READ_TOOLS = new Set(['read', 'grep', 'find', 'ls'])
 const WRITE_TOOLS = new Set(['write', 'edit', 'replace', 'insert', 'undo_last_change', 'replace_match'])
 
 type GateMode = 'off' | 'gated' | 'direct-armed' | 'direct-pending'
 type GateState = { mode: GateMode; readsUsed: number }
-type GateRoots = { lead: string; readOnly: readonly string[]; research: string }
+type GateRoots = { lead: string; readOnly: readonly string[]; research: string; sessions?: string }
 type GatePaths = { cwd: string; home: string; roots: GateRoots }
 type GateOptions = GatePaths & { readBudget: number }
 type GateDecision = { allow: true; debit: 0 | 1; reason: undefined } | { allow: false; debit: 0; reason: string }
@@ -153,6 +155,12 @@ export function isAllowedGatePath(raw: unknown, access: 'read' | 'write', opts: 
     return realRoot !== undefined && isWithin(path, realRoot)
   })) return true
   if (access === 'write') return false
+  // Subagent artifacts of any session directory: sessions/<cwd-key>/subagent-artifacts/**.
+  const sessions = roots.sessions ? resolveGatePath(roots.sessions, cwd, home) : undefined
+  if (sessions && isWithin(path, sessions)) {
+    const parts = relative(sessions, path).split(sep)
+    if (parts.length >= 2 && parts[1] === 'subagent-artifacts') return true
+  }
   const research = resolveGatePath(roots.research, cwd, home)
   if (!research) return false
   // Walk the canonical ancestors, not the research tree. A scratch root must be a directory.
@@ -171,7 +179,7 @@ function blockCall(tool: string, why: string): GateDecision {
     debit: 0,
     reason: `Lead gate blocked \`${tool}\`. ${why}\n` +
       'Hand off → subagent:\n- `scout` = reads\n- `worker` = edits, builds, tests\n- `researcher` = web\n' +
-      'Brief = all 7 parts (`APPEND_SYSTEM.md`). Name output file.\n' +
+      'Brief = all 7 parts (`APPEND_SYSTEM.md`). Name output file in `~/.pi/agent/lead/<task>/`.\n' +
       'User types `/direct` → direct work OK for one prompt.',
   }
 }
@@ -282,7 +290,7 @@ function nudgeActive(ctx: ExtensionContext): boolean {
 }
 
 export default function (pi: ExtensionAPI) {
-  const enabled = process.env.PI_LEAD_GATE === '1' && process.env.PI_SUBAGENT_CHILD !== '1'
+  const enabled = process.env.PI_LEAD_GATE !== '0' && process.env.PI_SUBAGENT_CHILD !== '1'
   const gate: GateState = { mode: enabled ? 'gated' : 'off', readsUsed: 0 }
   const configuredBudget = Number(process.env.PI_LEAD_GATE_READS?.trim() || 3)
   const readBudget = Number.isSafeInteger(configuredBudget) && configuredBudget >= 0 ? configuredBudget : 3
@@ -290,8 +298,13 @@ export default function (pi: ExtensionAPI) {
   const agentDir = join(home, '.pi', 'agent')
   const roots: GateRoots = {
     lead: join(agentDir, 'lead'),
-    readOnly: [join(agentDir, 'sessions', '--home-user--', 'subagent-artifacts'), '/tmp/pi-subagents-uid-1000'],
+    readOnly: [
+      `/tmp/pi-subagents-uid-${process.getuid?.() ?? 1000}`,
+      // Skill files are instructions, not work output: free to read.
+      join(agentDir, 'skills'), join(home, '.agents', 'skills'), join(agentDir, 'npm', 'node_modules', 'pi-subagents', 'skills'),
+    ],
     research: join(agentDir, 'research'),
+    sessions: join(agentDir, 'sessions'),
   }
   let calls = 0
   let band = -1
@@ -313,6 +326,7 @@ export default function (pi: ExtensionAPI) {
     gate.readsUsed = 0
     gate.mode = enabled ? 'gated' : 'off'
     clearRunInput()
+    if (enabled && ctx.hasUI) ctx.ui.notify('Lead gate on: delegate work; /direct for one direct prompt; PI_LEAD_GATE=0 disables.', 'info')
     return recordGateSession(agentDir, ctx, enabled)
   })
   pi.on('model_select', (event, ctx) => {
@@ -357,7 +371,13 @@ export default function (pi: ExtensionAPI) {
   })
   pi.on('tool_call', (event, ctx) => {
     if (gate.mode !== 'gated') return
-    const decision = decideGateCall(event.toolName, event.input, gate, { cwd: ctx.cwd, home, roots, readBudget })
+    let decision: GateDecision
+    try {
+      decision = decideGateCall(event.toolName, event.input ?? {}, gate, { cwd: ctx.cwd, home, roots, readBudget })
+    } catch {
+      // Fail closed: a gate error must not let the call through.
+      decision = blockCall(event.toolName, 'Gate could not check this call.')
+    }
     gate.readsUsed += decision.debit
     if (!decision.allow) return { block: true, reason: decision.reason }
   })

@@ -2,9 +2,8 @@
 description: Change a task into a short brief, based on the project, before substantial work
 ---
 
-1. Read applicable AGENTS.md, manifests, lockfiles, related existing code.
-2. Task leans on unknown or changing API → read official docs for installed version.
-3. Web tools only if needed.
+1. Facts via `scout` (Lead gate → no direct reads): applicable AGENTS.md, manifests, lockfiles, related code.
+2. Unknown or changing API → `researcher` reads official docs for installed version.
 
 Short brief:
 - Result + acceptance criteria a person can observe.
