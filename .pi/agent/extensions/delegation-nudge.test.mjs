@@ -88,6 +88,12 @@ test('gate off blocks no tools and retains the sixth-call note for claude-bridge
   assert.match(note, /raw tool output/)
 })
 
+test('local llama-swap sessions get the sixth-call note too', (t) => {
+  const pi = fakePi(t, { PI_LEAD_GATE: undefined }, 'llama-swap')
+  for (let i = 0; i < 5; i++) assert.equal(pi.result('read', 'x'), undefined)
+  assert.match(pi.result('read', 'x').content.at(-1).text, /6 direct tool calls/)
+})
+
 test('gate allows orchestration tools, including subagent, with no debit', (t) => {
   const opts = fixture(t)
   for (const tool of [

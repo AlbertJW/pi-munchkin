@@ -8,7 +8,8 @@
 // user prompt. The gate is not a sandbox. Neither the gate nor the notes run in subagent children.
 //
 // The old notes report tool counts (only when the gate is off), output volume and context size.
-// PI_ORCH_PROVIDERS selects providers for the notes (default: claude-bridge). PI_ORCH_NUDGE=0
+// PI_ORCH_PROVIDERS selects providers for the notes (default `*` = every provider; 2026-12-08: local
+// Qwen skipped delegation entirely while the notes were claude-bridge only). PI_ORCH_NUDGE=0
 // disables the notes. Thresholds: PI_ORCH_NUDGE_EVERY, PI_ORCH_VOLUME_STEP,
 // PI_ORCH_CONTEXT_START, PI_ORCH_CONTEXT_STEP.
 // Only interactive or RPC prompts that start a run reset the gate's read budget. The old notes
@@ -21,7 +22,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { fileURLToPath } from 'node:url'
 
 const PROVIDERS = new Set(
-  String(process.env.PI_ORCH_PROVIDERS || 'claude-bridge').split(',').map((s) => s.trim()).filter(Boolean),
+  String(process.env.PI_ORCH_PROVIDERS || '*').split(',').map((s) => s.trim()).filter(Boolean),
 )
 const NUDGE_EVERY = Number(process.env.PI_ORCH_NUDGE_EVERY || 6)
 const CONTEXT_START = Number(process.env.PI_ORCH_CONTEXT_START || 80_000)
@@ -277,7 +278,7 @@ function nudgeActive(ctx: ExtensionContext): boolean {
   if (process.env.PI_ORCH_NUDGE === '0') return false
   if (process.env.PI_SUBAGENT_CHILD === '1') return false
   const provider = ctx.model?.provider
-  return Boolean(provider && PROVIDERS.has(provider))
+  return Boolean(provider && (PROVIDERS.has('*') || PROVIDERS.has(provider)))
 }
 
 export default function (pi: ExtensionAPI) {
