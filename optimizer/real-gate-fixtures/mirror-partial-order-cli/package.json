@@ -1,8 +1,0 @@
-{
-  "name": "mirror-partial-order-cli",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "test": "node --test"
-  }
-}

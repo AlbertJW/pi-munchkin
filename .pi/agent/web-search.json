@@ -1,0 +1,28 @@
+{
+  "toolExposure": "deferred",
+  "searxngBaseUrl": "http://192.0.2.100:8080",
+  "crawl4aiBaseUrl": "http://192.0.2.100:3002",
+  "crawl4aiApiToken": "!/bin/cat ~/.config/pi/crawl4ai-token",
+  "firecrawlBaseUrl": "http://192.0.2.100:3003",
+  "firecrawlApiKey": "!/bin/cat ~/.config/pi/firecrawl-local-token",
+  "firecrawlApiVersion": "v2",
+  "firecrawlFreshScrape": true,
+  "ssrf": {
+    "allowRanges": [
+      "192.0.2.0/24"
+    ]
+  },
+  "fetchRouting": {
+    "providers": [
+      "http",
+      "crawl4ai",
+      "firecrawl"
+    ],
+    "allowRemoteHostedProviders": false
+  },
+  "webSearch": {
+    "allowedProviders": [
+      "searxng"
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "actionFusion": true,
+  "observationPack": false,
+  "evidencePreservingReducer": false,
+  "onlineContextCompact": false,
+  "cacheWriteReadRatio": 12.5
+}

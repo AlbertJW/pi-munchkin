@@ -1,7 +1,0 @@
-{
-  "type": "module",
-  "private": true,
-  "scripts": {
-    "test": "node --test test/visible.test.js && node scripts/project-gate.mjs"
-  }
-}

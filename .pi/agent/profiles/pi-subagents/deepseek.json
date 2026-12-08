@@ -1,0 +1,48 @@
+{
+  "subagents": {
+    "agentOverrides": {
+      "claude-code": {
+        "disabled": true
+      },
+      "claude-code-writer": {
+        "disabled": true
+      },
+      "cursor-agent": {
+        "disabled": true
+      },
+      "cursor-agent-writer": {
+        "disabled": true
+      },
+      "codex-exec": {
+        "disabled": true
+      },
+      "codex-exec-writer": {
+        "disabled": true
+      },
+      "scout": {
+        "model": "deepseek/deepseek-flash"
+      },
+      "researcher": {
+        "model": "deepseek/deepseek-flash"
+      },
+      "evidence-auditor": {
+        "model": "deepseek/deepseek-flash"
+      },
+      "worker": {
+        "model": "deepseek/deepseek-flash"
+      },
+      "reviewer": {
+        "model": "deepseek/deepseek-flash"
+      },
+      "quality-reviewer": {
+        "model": "deepseek/deepseek-flash"
+      },
+      "oracle": {
+        "model": "deepseek/deepseek-flash"
+      },
+      "delegate": {
+        "model": "deepseek/deepseek-flash"
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "provider": {
+    "strictMcpConfig": true,
+    "autoMemoryEnabled": false,
+    "plan": "pro",
+    "longContextExtraUsage": false
+  }
+}

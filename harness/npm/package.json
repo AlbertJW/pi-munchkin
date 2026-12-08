@@ -1,7 +1,0 @@
-{
-  "name": "pi-extensions",
-  "private": true,
-  "scripts": {
-    "typecheck": "npm --prefix ../.. run typecheck"
-  }
-}
