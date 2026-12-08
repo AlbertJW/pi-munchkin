@@ -1,83 +1,71 @@
 # Agent-wide conventions
 
-<!-- Written in ASD-STE100 (see ~/.pi/agent/STE_STYLE.md). -->
-
 ## Project basis
 
-- Use the `AGENTS.md`, manifests and lockfiles of each project as the source for its stack, versions, conventions and checks.
-- Before a large implementation, read the applicable API documentation and examine solutions that exist.
-- Use the official documentation for the installed version. Examine facts that can change with the web tools.
-- Do not invent a dependency version. Do not update a dependency only because a newer version exists.
-- Keep project guidance short: purpose, versions, links to documentation, conventions, and commands for checks.
-- Update project guidance only if the user asks for a permanent setup, or if the project already asks for it.
-- If a brief for a task that you will use again can help, use `/brief`.
+- Project's `AGENTS.md`, manifests, lockfiles = source of truth for stack, versions, conventions, checks.
+- Big implementation → read API docs + look for existing solutions first.
+- Official docs for installed version. Facts that change → check with web tools.
+- Never invent dependency versions. Newer version exists ≠ reason to update.
+- Project guidance short: purpose, versions, doc links, conventions, check commands. Update it only if user wants permanent setup or project already asks.
+- Reusable task brief helps → `/brief`.
 
 ## Local models
 
-The separate LLM setup agent controls the catalog of local models.
-Read `~/.pi/agent/models.json` for the current profiles, contexts and compaction budgets. Do not use this file for that data, because the list changes.
+LLM setup agent owns local model catalog → current profiles, contexts, compaction budgets live in `~/.pi/agent/models.json`, not here (list changes).
 
-- Use one resident model for each task. If you load a different model, the first model goes out of memory.
-- Agent profiles go out of memory after 60 minutes with no use. The vision taggers go out after 15 minutes.
-- If a profile accepts only `xhigh` thinking, give that level explicitly.
+- One resident model per task. Load another → first gets evicted → next turn waits minutes for cold reload.
+- Agent profiles unload after 60 min idle; vision taggers after 15 min.
+- Profile accepts only `xhigh` thinking → pass it explicitly.
 
 ## User
 
-The user is in UK (Europe/London: GMT in winter, BST in summer).
-Give times, schedules and deadlines in UK local time. Change times from the timezone of the source, and name the timezone.
+UK (Europe/London: GMT winter, BST summer). Times, schedules, deadlines → UK local time. Convert from source timezone, name the zone.
 
 ## Scheduled work
 
-- For timed work, or work that repeats, that the user asks for explicitly, use the `schedule.*` actions of the installed pi-subagents.
-- Do not install a second scheduler. Do not invent jobs.
-- Before you create a job, make sure that the user agrees with the task, the target project and the time.
-- Calendar schedules use `timezone: "Europe/London"`.
-- To examine jobs, use `schedule.list/show/history`. To stop future runs, use `schedule.pause`.
-- Definitions stay after a restart. But a job starts only if a Pi session is open in that project, or if an external launcher starts it. This is not a system daemon that runs all the time.
-- Do not keep secrets in the arguments of a schedule.
-- Reference: `npm/node_modules/pi-subagents/docs/missions.md`.
+- Timed or repeating work user explicitly asked for → installed pi-subagents `schedule.*` actions. No second scheduler. No invented jobs.
+- Before creating job → user agrees on task, target project, time.
+- Calendar schedules: `timezone: "Europe/London"`.
+- Inspect: `schedule.list/show/history`. Stop future runs: `schedule.pause`.
+- Definitions survive restart, but job runs only if Pi session open in that project or external launcher starts it → not an always-on daemon.
+- No secrets in schedule args.
+- Ref: `npm/node_modules/pi-subagents/docs/missions.md`.
 
-## Manual aids to read answers
+## Reading aids (Pi-web sessions with extensions)
 
-In usual Pi-web sessions with extensions, these commands are available:
-- `/eli5` explains the last finished answer in plain English.
-- `/light` keeps more technical detail.
-- `/explain-cancel` cancels a rewrite that has not finished.
-
-Each command makes one manual call with the current model. It keeps the original answer, and it keeps the aid out of the context of the main model.
-The commands are not available in the "Chat only" mode of Pi-web.
-Do not enable automatic rewrites.
+- `/eli5` = last finished answer in plain English. `/light` = keeps more technical detail. `/explain-cancel` = cancel unfinished rewrite.
+- One manual call with current model each → original answer kept, aid stays out of main context.
+- Not in Pi-web "Chat only" mode. Never enable automatic rewrites.
 
 ## Session hygiene
 
-- **After a change to a package, an extension or a tool config, start a new session.**
-  Pi records the set of tools when the session starts. A session that continues keeps its old tools, also when new configs are active.
-- **Divide long work into user turns.**
-  One very large prompt with more than 40 autonomous tool calls can compact the same prefix again and again. This can make duplicate summaries.
-  For such a session, run `/blackhole` at the boundary of each phase. Do not rely on automatic compaction.
-- **Write checkpoints to a file.**
-  If the work will probably need more than about 15 tool calls, write your findings to the named report of the task while you work.
-  Then a crash does not lose the result.
-  If a project already has `agents/scratch/`, keep permanent notes there.
-- **Do not change the model in the middle of a phase.**
-  Each change can cost a full prompt prefill. Select one model for each phase. Change only if the model cannot do a necessary task.
+- Changed package, extension, or tool config → start new session. Why: Pi fixes tool set at session start → old session keeps old tools.
+- Split long work into user turns. One huge prompt with >40 autonomous tool calls → same prefix compacted again and again → duplicate summaries → run `/blackhole` at each phase boundary, don't trust auto-compaction.
+- Work likely >~15 tool calls → write findings to task's named report as you go → crash loses nothing. Project has `agents/scratch/` → permanent notes there.
+- No model switch mid-phase. Each switch → full prompt prefill. One model per phase; switch only if model can't do required task.
 
 ## Harness config is in git
 
-`harness-git` is a bare repo at `~/.harness-config.git`, with `$HOME` as the work tree.
-It tracks these items: the settings, instructions, agents, extensions, skills and prompts of Pi; the `ptr` helpers; and the config of the llama-swap router.
+`harness-git` = bare repo `~/.harness-config.git`, work tree `$HOME`. Tracks Pi settings, instructions, agents, extensions, skills, prompts; `ptr` helpers; llama-swap router config.
 
-1. Before you edit one of those files, run `harness-git status`.
-2. After a change that you examined, commit it: `harness-git add <file> && harness-git commit -m "<what and why>"`.
-3. To see what changed, use `harness-git diff` and `harness-git log -p <file>`.
-4. To reverse a change, use `harness-git restore <file>`.
+1. Before editing one → `harness-git status`.
+2. After verified change → `harness-git add <file> && harness-git commit -m "<what and why>"`.
+3. What changed → `harness-git diff`, `harness-git log -p <file>`.
+4. Undo → `harness-git restore <file>`.
 
-- Do not make `*.pre-*` backup copies of tracked files.
-- A new config file is not tracked until you `add` it.
-- Write new prompts in ASD-STE100. Follow `~/.pi/agent/STE_STYLE.md` and check with `~/.pi/agent/bin/ste-check.py <file>`. Add `--changed` to report only your lines, so an old file does not block an edit.
+- No `*.pre-*` backup copies of tracked files → git is the backup.
+- New config file untracked until `add`.
 
-## Evidence and reports
+## Prompt style
 
-- Each claim about the state of the system needs a basis: a command output, a file path, or a test result.
-- State what you examined, what you did not examine, and what is not finished.
-- Use a step that you can reverse, and name the command that reverses it.
+Own prompts (this file, `APPEND_SYSTEM.md`, own agents, prompts, skills) = caveman + causal chains:
+- Drop articles, filler, politeness. Fragments OK.
+- Rule + reason as chain: `cause → effect → do X`. Incident date when rule came from one.
+- Keep tool names, paths, flags, numbers exact. Short ≠ vague.
+- Upstream prompts (pi-subagents builtins + copies, dev-skills, `~/.agents/skills`) stay as published → updates overwrite them anyway.
+
+## Evidence + reports
+
+- Every system-state claim needs basis: command output, file path, or test result.
+- Say what checked, what not, what unfinished.
+- Prefer reversible step + name the command that reverses it.
