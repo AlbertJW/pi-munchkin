@@ -265,3 +265,11 @@ subagents from profile `cloud` (Sol 6.2; Luna for scout, researcher, evidence-au
 Both setups are in `model-modes.json`; the extension is `extensions/model-modes.ts`. If you change the cloud
 setup by hand, re-snapshot it: copy `settings.json`'s `subagents` block into `profiles/pi-subagents/cloud.json`
 and the reviewer into `model-modes.json`.
+
+## Token diet (2026-12-08)
+Audit of 124 sessions (45.5M chars of tool output): `read` 31%, `bash` 28% (a quarter of it `cat`/`sed -n`/`head` file dumps), `write` 10.5% (hashline auto-read echoed the whole file after each write).
+- `~/.config/pi-hashline-edit-pro/config.json`: `autoRead: false`. A `write` result is now one line; post-edit diffs are also off. Stale-anchor errors still return the current range. Re-enable in `/hashline-config`.
+- `extensions/bash-read-nudge.ts` (test: `node --test extensions/bash-read-nudge.test.mjs`): refuses a plain single-file `cat`, `sed -n 'A,Bp'` or `head` in bash and gives the equivalent `read` call. Pipes, chains, `tail` and multi-file commands pass. Bypass: `READ_OK=1 ` prefix.
+- `APPEND_SYSTEM.md`: headings first (`rg -n '^#'`) for Markdown over ~300 lines; use `read`, not bash dumps.
+- Live check (Haiku via bridge): hook fired; write result 51 chars; model chose `read` with offset/limit.
+- TokenScalpel reviewed and not adopted: AGPL-3.0, regex outliner, duplicates pi-lens `read_symbol`/`module_report`; exact command re-runs were 0.8% of bash output here.

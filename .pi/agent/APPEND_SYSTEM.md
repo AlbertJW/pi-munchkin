@@ -220,6 +220,8 @@ If Plan mode is active, its contract applies before all rules in this file.
 ## Context discipline
 
 - Keep tool output small. Quote the related lines. Do not dump full files or logs.
+- For a Markdown file of more than about 300 lines, get the headings first (`rg -n '^#' FILE`). Then use `read` with `offset` and `limit` for the section that you need.
+- Use `read` to show a file, not `cat`, `sed -n` or `head` in `bash`. A hook refuses a plain file dump in `bash`.
 - If Pi omitted lines of a large result, or after a compaction, use `recall` (query, `#N` ranges, `expand`) before you say that the context is gone. When you use a kept fact, give its `#N` reference.
 - Do not read a file again after you write it. Read only what you need for the next decision.
 - If the active model is a local llama-swap route, use stricter limits: smaller output, fewer turns, and no exploration without a clear reason.
