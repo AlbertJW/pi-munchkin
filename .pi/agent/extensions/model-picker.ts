@@ -35,7 +35,7 @@ const DEFAULTS = {
     'claude-bridge/claude-opus-5-5',
     'claude-bridge/claude-sonnet-5-5',
     'deepseek/deepseek-flash',
-    'llama-swap/qwen4-35b-a3b-strata-q4kxl-64k',
+    'llama-swap/qwen4-35b-a3b-strata-q4kxl-128k',
     'llama-swap/qwen4-35b-a3b-ud-q4kxl-128k',
     'llama-swap/qwen4-35b-a3b-ud-q4kxl-64k-gaming',
     'llama-swap/ista-qwen38-27b-gsq-rco-iq3-xxs-65k-mtp',

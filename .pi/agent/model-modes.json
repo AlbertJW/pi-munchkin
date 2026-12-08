@@ -14,13 +14,13 @@
     "subagentsProfile": "cloud"
   },
   "local": {
-    "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k",
+    "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-128k",
     "reviewer": {
       "mode": "fixed",
-      "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k"
+      "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-128k"
     },
     "autoMap": {
-      "*": "llama-swap/qwen4-35b-a3b-strata-q4kxl-64k"
+      "*": "llama-swap/qwen4-35b-a3b-strata-q4kxl-128k"
     },
     "subagentsProfile": "local"
   }

@@ -17,8 +17,8 @@
       },
       "models": [
         {
-          "id": "qwen4-35b-a3b-strata-q4kxl-64k",
-          "name": "Qwen4 35B-A3B UD-Q4_K_XL on Strata 64K (default)",
+          "id": "qwen4-35b-a3b-strata-q4kxl-128k",
+          "name": "Qwen4 35B-A3B UD-Q4_K_XL on Strata 128K (default)",
           "samplingParams": {
             "temperature": 1.0,
             "top_p": 0.95,
@@ -32,7 +32,7 @@
             "text",
             "image"
           ],
-          "contextWindow": 65536,
+          "contextWindow": 131072,
           "maxTokens": 16384,
           "cost": {
             "input": 0,

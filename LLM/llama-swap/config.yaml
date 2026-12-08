@@ -14,9 +14,9 @@ performance:
 macros:
   server: ~/LLM/llama.cpp/build/bin/llama-server
 models:
-  qwen4-35b-a3b-strata-q4kxl-64k:
-    name: Qwen4 35B-A3B UD-Q4_K_XL on Strata 64K (default)
-    description: "Default local model - Qwen4-35B-A3B unsloth UD-Q4_K_XL on Strata 0.2.28's qwen4exp engine (built for sm_61 with a local nvcc 12.0 patch, ~/LLM/patches/strata-0.2.28-nvcc12.0-dotg.patch), trunk view + pack in models/qwen4-strata, Q8_0 n-gram table, both cards (layer split), 64K f16 KV, MTP spec 3, route tail skip off, vision on CPU (strata-vision). Holds ~24 GB RAM. Fills both cards: a game on the display card makes it fail to load; use qwen4-gaming then"
+  qwen4-35b-a3b-strata-q4kxl-128k:
+    name: Qwen4 35B-A3B UD-Q4_K_XL on Strata 128K (default)
+    description: "Default local model - Qwen4-35B-A3B unsloth UD-Q4_K_XL on Strata 0.2.28's qwen4exp engine (built for sm_61 with a local nvcc 12.0 patch, ~/LLM/patches/strata-0.2.28-nvcc12.0-dotg.patch), trunk view + pack in models/qwen4-strata, Q8_0 n-gram table, both cards (layer split), 128K int8 KV, MTP spec 3, route tail skip off, vision on CPU (strata-vision). Holds ~24 GB RAM. Fills both cards: a game on the display card makes it fail to load; use qwen4-gaming then"
     aliases:
     - qwen4
     - qwen4-35b
@@ -37,17 +37,17 @@ models:
       out:
       - text
       tools: true
-      context: 65536
+      context: 131072
     metadata:
       engine: strata-qwen4exp
-      context_length: 65536
+      context_length: 131072
       client_max_tokens: 16384
       client_thinking_level_map:
         medium: high
         xhigh: xhigh
         max: xhigh
       quantization: UD-Q4_K_XL (unsloth), Strata trunk view + pack, MTP rt (Q8_0 experts)
-      kv_precision: f16
+      kv_precision: int8
       reasoning: true
       tool_calling: true
       vision_projector: F16-CPU (strata-vision)
