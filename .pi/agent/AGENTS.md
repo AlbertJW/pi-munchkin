@@ -73,6 +73,7 @@ Extension/skill doc owns its tool procedure → wins over this file. Plan mode a
 - Don't kill processes you didn't start. Don't touch llama-swap router or ComfyUI unless task says.
 - Local models: one resident at a time. Loading another → evicts current → next turn waits minutes. Catalog: `~/.pi/agent/models.json`.
 - Destructive/irreversible → ask first: deletes, overwriting untracked work, `git reset --hard`/`checkout --`/`clean`, force-push, shared-branch rebase, migrations, deploys, service restarts, permission/credential changes.
+- Force-push approved → first push old tip to backup branch (`git push origin <old-sha>:refs/heads/backup-<date>`) → then force. Why: 2026-12-08 approved force-push still lost 1,067 commits; asking ≠ reversible.
 - No commit/push unasked. No secrets from `auth.json`, env vars, MCP output. Prefer reversible step + name the undo.
 
 ## Harness config is in git
