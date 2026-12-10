@@ -1,7 +1,7 @@
 {
   "lastChangelogVersion": "1.5.2",
   "defaultProvider": "llama-swap",
-  "defaultModel": "qwen4-35b-a3b-strata-q4kxl-128k",
+  "defaultModel": "qwen4-35b-a3b-strata-rco-iq3xxs-256k",
   "defaultThinkingLevel": "medium",
   "theme": "dark",
   "skills": [
@@ -93,7 +93,7 @@
         "reserveTokens": 24576,
         "keepRecentTokens": 6144
       },
-      "llama-swap/qwen4-35b-a3b-strata-q4kxl-128k": {
+      "llama-swap/qwen4-35b-a3b-strata-rco-iq3xxs-256k": {
         "reserveTokens": 16384,
         "keepRecentTokens": 6144
       },
@@ -133,37 +133,37 @@
         "disabled": true
       },
       "scout": {
-        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-128k",
+        "model": "llama-swap/qwen4-35b-a3b-strata-rco-iq3xxs-256k",
         "advertise": true
       },
       "researcher": {
-        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-128k",
+        "model": "llama-swap/qwen4-35b-a3b-strata-rco-iq3xxs-256k",
         "advertise": true
       },
       "evidence-auditor": {
-        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-128k"
+        "model": "llama-swap/qwen4-35b-a3b-strata-rco-iq3xxs-256k"
       },
       "worker": {
-        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-128k",
+        "model": "llama-swap/qwen4-35b-a3b-strata-rco-iq3xxs-256k",
         "advertise": true
       },
       "reviewer": {
-        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-128k",
+        "model": "llama-swap/qwen4-35b-a3b-strata-rco-iq3xxs-256k",
         "advertise": true
       },
       "quality-reviewer": {
-        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-128k"
+        "model": "llama-swap/qwen4-35b-a3b-strata-rco-iq3xxs-256k"
       },
       "oracle": {
-        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-128k",
+        "model": "llama-swap/qwen4-35b-a3b-strata-rco-iq3xxs-256k",
         "advertise": true
       },
       "delegate": {
-        "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-128k",
+        "model": "llama-swap/qwen4-35b-a3b-strata-rco-iq3xxs-256k",
         "advertise": true
       }
     },
-    "defaultModel": "llama-swap/qwen4-35b-a3b-strata-q4kxl-128k"
+    "defaultModel": "llama-swap/qwen4-35b-a3b-strata-rco-iq3xxs-256k"
   },
   "extensionChangelogVersions": {
     "{\"source\":\"npm:pi-web-access@0.48.0\",\"scope\":\"user\"}": "0.48.0",

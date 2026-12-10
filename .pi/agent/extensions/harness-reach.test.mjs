@@ -67,7 +67,8 @@ test('subagents inherit AGENTS.md and never load APPEND_SYSTEM.md', async () => 
   const childSession = readFileSync(join(NM, 'pi-subagents', 'src', 'runs', 'shared', 'child-session.js'), 'utf8')
   assert.match(childSession, /appendSystemPrompt: launch\.appendSystemPrompt !== undefined \? \[launch\.appendSystemPrompt\] : \[\]/)
   assert.ok(existsSync(join(AGENT, 'AGENTS.md')))
-  assert.match(readFileSync(join(AGENT, 'AGENTS.md'), 'utf8'), /## Commands \+ safety/)
+  // The safety rules must be in the file children get ("Commands + safety" before the 2026-12-10 rewrite).
+  assert.match(readFileSync(join(AGENT, 'AGENTS.md'), 'utf8'), /^## (Guardrails|Commands \+ safety)$/m)
 })
 
 test('own prompts name no model', () => {

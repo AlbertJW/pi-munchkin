@@ -47,14 +47,18 @@ function fakePi(t, env, provider = 'test-provider') {
     sessionManager: { getSessionFile: () => undefined },
     ui: { notify: (text) => notices.push(text) },
   }
+  let activeTools = ['bash', 'read', 'write', 'subagents_enable', 'chrome_click']
+  const getActiveTools = () => [...activeTools]
+  const setActiveTools = (names) => { activeTools = [...names] }
   loadExtension({
     on: (name, handler) => events.set(name, handler),
     registerCommand: (name, command) => commands.set(name, command),
+    getActiveTools, setActiveTools,
   })
   const emit = (type, event) => events.get(type)?.({ type, ...event }, ctx)
   const beforeStart = (prompt) => emit('before_agent_start', { messageType: 'user', prompt })
   return {
-    ...opts, ctx, notices, emit, beforeStart,
+    ...opts, ctx, notices, emit, beforeStart, getActiveTools, setActiveTools,
     call: (toolName, input = {}) => events.get('tool_call')({ toolName, input }, ctx),
     input: (source, text, streamingBehavior) => events.get('input')({ source, text, streamingBehavior }, ctx),
     start: (prompt) => { beforeStart(prompt); emit('agent_start') },
@@ -110,9 +114,32 @@ test('gate blocks bash and other tools outside the allowlist, for any provider',
     assert.ok(result.reason.includes(`\`${tool}\``))
   }
   const { reason } = pi.call('bash')
-  for (const detail of ['scout', 'worker', 'researcher', '7 parts', 'APPEND_SYSTEM.md', 'output file', '/direct']) {
+  for (const detail of ['scout', 'worker', 'researcher', 'top-level `cwd`', 'evidence pointer', '/direct']) {
     assert.ok(reason.includes(detail), `Missing ${detail}`)
   }
+})
+
+test('pathless lead edits identify the missing path and leave the gate closed', (t) => {
+  const pi = fakePi(t)
+  const denied = pi.call('replace', { remove_from: 'AbCd' })
+  assert.equal(denied.block, true)
+  assert.match(denied.reason, /LEAD_PATH_REQUIRED.*explicit path.*fresh anchors/)
+  assert.equal(pi.call('replace', { path: join(pi.roots.lead, 'state.md'), remove_from: 'AbCd' }), undefined)
+  assert.match(pi.call('replace', { path: join(pi.home, 'PRD.md') }).reason, /Writes only/)
+})
+
+test('lead requests offer only lead tools and preserve lazy activation', (t) => {
+  const pi = fakePi(t)
+  pi.input('rpc', 'Review the project')
+  pi.start('Review the project')
+  assert.deepEqual(pi.getActiveTools(), ['read', 'write', 'subagents_enable'])
+  assert.equal(pi.call('bash').block, true)
+  assert.equal(pi.call('write', { path: join(pi.home, 'outside') }).block, true)
+  pi.setActiveTools(['read', 'write', 'subagent', 'chrome_click'])
+  pi.emit('turn_start')
+  assert.deepEqual(pi.getActiveTools(), ['read', 'write', 'subagent'])
+  pi.emit('agent_settled')
+  assert.deepEqual(pi.getActiveTools(), ['read', 'write', 'subagent'])
 })
 
 test('reads inside the allowed roots do not debit the budget', (t) => {
@@ -278,10 +305,10 @@ test('/direct during a run stays armed until real input and gates an idle wake a
   assert.match(pi.notices.at(-1), /next user prompt/)
   pi.input('extension', 'Steering wake', 'steer')
   pi.deliver('Steering wake')
-  assert.equal(pi.call('bash'), undefined)
+  assert.equal(pi.call('bash').block, true)
   pi.emit('agent_end')
   pi.emit('agent_settled')
-  assert.equal(pi.call('bash'), undefined)
+  assert.equal(pi.call('bash').block, true)
   pi.input('rpc', 'Next prompt')
   pi.start('Next prompt')
   pi.deliver('Next prompt')
@@ -294,6 +321,25 @@ test('/direct during a run stays armed until real input and gates an idle wake a
   pi.start('Idle wake')
   pi.deliver('Idle wake')
   assert.equal(pi.call('bash').block, true)
+})
+
+test('/direct exposes work tools for one admitted user run, not for an extension wake', async (t) => {
+  const pi = fakePi(t)
+  await pi.direct()
+  pi.input('extension', 'Resume completed work')
+  pi.start('Resume completed work')
+  assert.equal(pi.getActiveTools().includes('bash'), false)
+  assert.equal(pi.call('bash')?.block, true)
+  pi.emit('agent_settled')
+  pi.input('rpc', 'Run this check directly')
+  pi.start('Run this check directly')
+  assert.equal(pi.getActiveTools().includes('bash'), true)
+  assert.equal(pi.call('bash'), undefined)
+  pi.emit('agent_settled')
+  pi.input('rpc', 'Next task')
+  pi.start('Next task')
+  assert.equal(pi.getActiveTools().includes('bash'), false)
+  assert.equal(pi.call('bash')?.block, true)
 })
 
 test('/direct ignores queued prompts, but a second admitted real run start gates at once', async (t) => {
@@ -338,10 +384,11 @@ test('/direct waits for a run start when another prompt was queued while busy', 
   pi.deliver('Queued prompt\n\n[Image resized to fit model limits.]')
   pi.emit('agent_end')
   pi.emit('agent_settled')
-  assert.equal(pi.call('bash'), undefined)
+  assert.equal(pi.call('bash').block, true)
   pi.ctx.isIdle = () => true
   pi.input('interactive', 'Idle prompt')
   pi.start('Idle prompt')
+  assert.equal(pi.call('bash'), undefined)
   pi.emit('agent_settled')
   assert.equal(pi.call('bash').block, true)
 })
@@ -635,7 +682,7 @@ test('an extension wake in preflight does not refill reads or consume /direct if
     authorize.resolve(true)
     pi.start((await wake).prompt)
     pi.emit('agent_settled')
-    if (direct) assert.equal(pi.call('bash'), undefined)
+    if (direct) assert.equal(pi.call('bash').block, true)
     else assert.equal(pi.call('ls').block, true)
   }
   pi.input('rpc', 'Next prompt')
@@ -684,7 +731,7 @@ test('Pi image rejection after before_agent_start does not refill reads or consu
     pi.input('extension', 'idle wake')
     pi.start('idle wake')
     pi.emit('agent_settled')
-    if (direct) assert.equal(pi.call('bash'), undefined)
+    if (direct) assert.equal(pi.call('bash').block, true)
     else assert.equal(pi.call('ls').block, true)
   }
 })

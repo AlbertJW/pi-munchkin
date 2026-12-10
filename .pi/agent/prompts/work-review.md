@@ -1,12 +1,8 @@
 ---
-description: Finish a substantial task with one independent reviewer and two review passes, maximum
+description: Run independent review on a substantial task or existing deliverable
 argument-hint: "[task or existing deliverable to review]"
 ---
 
-1. Read `~/.pi/agent/skills/work-review/SKILL.md` → follow it for request below.
-
-- Parent = only worker. One fresh `quality-reviewer` at a time.
-- Deliverable exists → examine + prep review evidence. Don't rebuild.
-- No separate worker. No parallel reviewers.
+Read `~/.pi/agent/skills/work-review/SKILL.md` and follow the current mode. If the deliverable already exists, review it as-is; do not rebuild it. For review-only requests, findings are the deliverable; do not edit without authorization.
 
 $@

@@ -1,80 +1,13 @@
 ---
 name: work-review
-description: Finish substantial tasks in code, research, text, analysis or plans. Then correct the real findings of one new independent reviewer in a limited loop, one step after the other. Do not use for very small requests.
+description: Verify a substantial code, config, research, text, numbers, or plan deliverable with one independent reviewer and at most two passes. Skip small tasks unless independent review is requested.
 ---
 
-<!-- Style: caveman + causal chains (see ~/.pi/agent/AGENTS.md "Prompt style"). -->
+# Work and independent review
 
-# Work + review
+1. **Choose the writer.** Lead mode → delegate changes and checks to one worker; Lead owns acceptance. Authorized direct mode → parent is the writer. Review-only or existing deliverable → inspect as-is, do not rebuild; edits need authorization. Review grants no new scope, model switch, external action, or publication.
+2. **Gather evidence.** Name the original request, criteria, affected files and exact ref/diff. Select only checks that exercise those criteria. Record command, exit, relevant output, and known gaps. Code: repro or behavior test, then applicable project checks. Research: original passages and scope. Numbers: inputs, units and reconciliation. Visual: load `../visual-qa/SKILL.md`; pixels and interaction checks are separate from source checks. No model probe without required permission.
+3. **Launch one fresh `quality-reviewer`.** Use `options: { context: "fresh" }`, `model: "inherit"`, top-level absolute repo/worktree `cwd` when repo-bound, and `async: false` when the verdict is the next decision. Enable deferred subagents once if needed. Give the original request, acceptance, exact evidence pointers and limits—not your verdict or raw logs. Reviewer has no shell/write access: pre-run gates via a permitted executor and send results; the runner can save the review text using `output`. No parallel reviewer or auxiliary model run. Let the configured reviewer routing stand. Unavailable with an explicit authorized fallback → retry once as directed; otherwise report unavailable, no silent switch.
+4. **Act on the verdict.** `PASS` requires acceptance evidence without open P1/P2. `FIX` → verify findings against current evidence; fix real in-scope defects only if authorized. `INCOMPLETE` → identify the missing check; gather it if permitted. A normal exit is not a verdict. If material fixes or new evidence warrant it, rerun relevant checks and get one fresh follow-up. Max two review passes, then report remaining defects/limits. Don't label self-check as independent review.
 
-Parent does task, only writer. Parent self-checks → one fresh `quality-reviewer` checks deliverable.
-Global AGENTS.md = standing user permission for this flow. Explicit user restriction wins.
-Flow grants no new external actions, purchases, publishing, or bigger scope.
-
-## Work + evidence
-
-Find wanted result, acceptance criteria, key constraints. Use project conventions + existing domain tools. Pick checks that fit:
-
-| Deliverable | Evidence |
-| --- | --- |
-| Code/config | current source or diff, repro if any, related builds/tests + exit status |
-| Research/facts | links + passages from original sources, dates, scope, supported claims vs inference, leftover doubt |
-| Numbers/data | input origin, units, formulas/queries, reconciling totals, independent spot calcs, real results |
-| Text/docs | audience, purpose, constraints, exact draft, accuracy vs sources, export if layout matters |
-| Plan/recommendation | requirements, assumptions, dependencies, trade-offs, feasibility, evidence for changing facts |
-| Visual/interactive | captures you looked at, checks of requested interactions/states → load `../visual-qa/SKILL.md` |
-
-- Only rows that apply. Not every step every request.
-- Short draft/answer → paste into brief. No file just for review.
-
-Code → `lens_diagnostics` on changed files after each big edit group (current schema). Coverage partial → project tests + observed behavior = acceptance evidence.
-Old finding → re-read its location once. No accept/fix loop on stale findings.
-
-## One independent review
-
-1. Delegation deferred → `subagents_enable` → `subagent` next model turn.
-2. Start review only when deliverable + checks ready.
-3. Wait for review before editing again. No other subagents meanwhile.
-
-Start `quality-reviewer` via installed schema:
-- `options: { context: "fresh" }` (`context` lives in `options`);
-- `model: "inherit"`;
-- exact project `cwd`;
-- bounded task;
-- `async: false` → parent waits for this one reviewer.
-
-Reviewer model = user's choice (`/reviewer`, or `/local`/`/cloud` mode) → model-picker swaps it in for `"inherit"` → tool result names reviewing model. That choice = user permission for reviewer model → never pick another yourself.
-
-- Result says reviewer unavailable → follow its note → retry once with explicit session model it names → final answer says review used same model.
-- Read final verdict before continuing.
-- Reviewer running → no other reviewers, background model helpers, or inference requests.
-- Subagent reports blocking problem → return that problem. No replacement, no polling.
-
-Clean brief:
-- Original request, acceptance criteria, related instructions. No own reasoning, no "it's correct".
-- Exact deliverable + review scope.
-  - Code → changed files + reviewable diff/patch. Keep user's earlier changes separate.
-  - No Git → before/after evidence or explicit file list.
-- Key evidence: real check results, source URLs, calc inputs/outputs, captures. Paths + enough context.
-- Known failures, limits, assumptions.
-  - Images → confirm selected model + `read` deliver pixels. Text-only reviewer can't judge visuals → ask for INCOMPLETE on those criteria, not fake visual review.
-  - No session-model change without user permission.
-
-- Artifacts → project scratch location or temp dir.
-- Never stage, commit, stash, revert, or rewrite user's work for a clean diff.
-- Deliverable already exists → examine + gather evidence. Don't rebuild.
-
-## Fix + stop
-
-Finding = hypothesis → check vs current evidence.
-- Real in-scope defect → fix. Wrong finding → show evidence why.
-- No extra pass for style preferences, hypothetical problems, unrelated cleanup.
-
-After big fixes: rerun affected checks → one fresh review of fixes + results.
-
-**Max two reviewer passes per task.** Important defects/gaps remain → report them + real status. No third pass, no "success", no scope growth.
-
-Reviewer can't start or can't see evidence → report independent review missing/incomplete → do remaining useful checks. Never call self-review a second-agent review.
-
-End: result, checks done, review result, remaining limits.
-Normal subagent exit or reviewer PASS ≠ the result user asked for.
+Close with result, verification status, independent verdict, and remaining limits. Do not stage, stash, revert, or commit unrelated user changes to make a review clean.

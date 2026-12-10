@@ -17,12 +17,20 @@ export default function (pi: any) {
   for (const name of ['local', 'cloud'] as const) {
     pi.registerCommand(name, {
       description: name === 'local'
-        ? 'Use local Qwen4 (Strata, UD-Q4_K_XL) for everything: this session, new sessions, reviewer and subagents'
+        ? 'Use local Qwen4 (RCO IQ3_XXS, 256K, Strata) for everything: this session, new sessions, reviewer and subagents'
         : 'Go back to the cloud setup: Opus 5.5 session and reviewer, Sol/Luna subagents',
       handler: async (_args, ctx) => {
         const mode = readJson('model-modes.json')[name]
         const [provider, ...rest] = mode.model.split('/')
         const id = rest.join('/')
+        // a session opened before a local profile was renamed still has the old model list: re-read models.json (no network)
+        if (name === 'local') {
+          try {
+            await ctx.modelRegistry.refresh({ providers: [provider], allowNetwork: false })
+          } catch {
+            // keep the list this session already has; the check below reports a missing model
+          }
+        }
         const model = ctx.modelRegistry.getAvailable().find((m: any) => m.provider === provider && m.id === id)
         if (!model) return ctx.ui.notify(`/${name}: model ${mode.model} is not available`, 'error')
 

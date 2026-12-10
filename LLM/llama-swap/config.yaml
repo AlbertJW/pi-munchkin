@@ -14,9 +14,9 @@ performance:
 macros:
   server: ~/LLM/llama.cpp/build/bin/llama-server
 models:
-  qwen4-35b-a3b-strata-q4kxl-128k:
-    name: Qwen4 35B-A3B UD-Q4_K_XL on Strata 128K (default)
-    description: "Default local model - Qwen4-35B-A3B unsloth UD-Q4_K_XL on Strata 0.2.28's qwen4exp engine (built for sm_61 with a local nvcc 12.0 patch, ~/LLM/patches/strata-0.2.28-nvcc12.0-dotg.patch), trunk view + pack in models/qwen4-strata, Q8_0 n-gram table, both cards (layer split), 128K int8 KV, MTP spec 3, route tail skip off, vision on CPU (strata-vision). Holds ~24 GB RAM. Fills both cards: a game on the display card makes it fail to load; use qwen4-gaming then"
+  qwen4-35b-a3b-strata-rco-iq3xxs-256k:
+    name: Qwen4 35B-A3B RCO IQ3_XXS on Strata 256K (default)
+    description: "Default local model - Qwen4-35B-A3B ISTA GSQ-RCO IQ3_XXS on Strata 0.2.29's qwen4exp engine (built for sm_61 with the local nvcc 12.0 patch, ~/LLM/patches/strata-0.2.28-nvcc12.0-dotg.patch), files in models/qwen4-rco, Q8_0 n-gram table, both cards (layer split), 256K int8 KV, MTP spec 3, route tail skip off, vision on CPU (strata-vision from the 0.2.28 build). Holds ~16 GB RAM. Fills both cards: a game on the display card makes it fail to load; use qwen4-gaming then. The previous default (UD-Q4_K_XL, Strata 0.2.28) is still in models/qwen4-strata"
     aliases:
     - qwen4
     - qwen4-35b
@@ -27,8 +27,8 @@ models:
     env:
     - STRATA_ROUTE_TAIL_SKIP=0
     cmd: >-
-      ~/LLM/strata-0.2.28/.venv/bin/python ~/LLM/strata-0.2.28/terminal/serve/server.py
-      --engine strata --config ~/LLM/models/qwen4-strata/serve-2gpu.json
+      ~/LLM/strata-0.2.28/.venv/bin/python ~/LLM/strata-0.2.29/terminal/serve/server.py
+      --engine strata --config ~/LLM/models/qwen4-rco/serve-2gpu.json
       --host 127.0.0.1 --port ${PORT} --gpu 1,0 --no-api-key --offline
     capabilities:
       in:
@@ -37,22 +37,22 @@ models:
       out:
       - text
       tools: true
-      context: 131072
+      context: 262144
     metadata:
       engine: strata-qwen4exp
-      context_length: 131072
+      context_length: 262144
       client_max_tokens: 16384
       client_thinking_level_map:
         medium: high
         xhigh: xhigh
         max: xhigh
-      quantization: UD-Q4_K_XL (unsloth), Strata trunk view + pack, MTP rt (Q8_0 experts)
+      quantization: GSQ-RCO IQ3_XXS (ISTA), Strata trunk view + pack, MTP rt (in-file, native)
       kv_precision: int8
       reasoning: true
       tool_calling: true
       vision_projector: F16-CPU (strata-vision)
       speculative_decoding: native-MTP spec 3
-      measured: "2026-12-07 (benchmark-results/20261207-qwen4-strata) - 16K prompt ~533 tok/s prefill, ~51 tok/s decode (both cards); gate 21/22, hard reasoning 18/20, hard coding 13/16 as graded (seeds 7/11); passkeys at 51K found (374 tok/s fill); ~24 GB RAM"
+      measured: "2026-12-10 (benchmark-results/20261210-strata-sm61-rco) - 16K prompt ~526 tok/s prefill, ~63 tok/s decode (both cards); gate 21/22, hard reasoning 19/20, hard coding 9/16 as graded (seeds 7/11; Q4_K_XL 13/16); passkeys at 51K found (391 tok/s fill); ~16 GB RAM. At 256K: five passkeys found in a 236K prompt, 488 tok/s fill, ~48 tok/s decode"
   qwen4-35b-a3b-ud-q4kxl-128k:
     name: Qwen4 35B-A3B UD-Q4_K_XL 128K (quality)
     description: Qwen4-35B-A3B (2026-12-03) unsloth UD-Q4_K_XL with the Q8_0 n-gram table, llama.cpp v1.1.1, 128K f16 KV,

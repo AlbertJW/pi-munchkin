@@ -46,6 +46,7 @@ const READ_TOOLS = new Set(['read', 'grep', 'find', 'ls'])
 const WRITE_TOOLS = new Set(['write', 'edit', 'replace', 'insert', 'undo_last_change', 'replace_match'])
 
 type GateMode = 'off' | 'gated' | 'direct-armed' | 'direct-pending'
+const gateApplies = (mode: GateMode) => mode === 'gated' || mode === 'direct-armed'
 type GateState = { mode: GateMode; readsUsed: number }
 type GateRoots = { lead: string; readOnly: readonly string[]; research: string; sessions?: string }
 type GatePaths = { cwd: string; home: string; roots: GateRoots }
@@ -179,13 +180,13 @@ function blockCall(tool: string, why: string): GateDecision {
     debit: 0,
     reason: `Lead gate blocked \`${tool}\`. ${why}\n` +
       'Hand off → subagent:\n- `scout` = reads\n- `worker` = edits, builds, tests\n- `researcher` = web\n' +
-      'Brief = all 7 parts (`APPEND_SYSTEM.md`). Name output file in `~/.pi/agent/lead/<task>/`.\n' +
+      'Use top-level `cwd` for repo work. Return a short result and evidence pointer.\n' +
       'User types `/direct` → direct work OK for one prompt.',
   }
 }
 
 export function decideGateCall(tool: string, input: Record<string, unknown>, state: GateState, opts: GateOptions): GateDecision {
-  if (state.mode !== 'gated') return { allow: true, debit: 0, reason: undefined }
+  if (!gateApplies(state.mode)) return { allow: true, debit: 0, reason: undefined }
   // SoL-Pi action-fusion/index.ts:93–110,133–145 exposes one fused command field: then_run.
   if (Object.hasOwn(input, 'then_run')) return blockCall(tool, 'Give the build or test to a worker. No `then_run`.')
   if (GATE_EXEMPT.has(tool)) return { allow: true, debit: 0, reason: undefined }
@@ -195,6 +196,9 @@ export function decideGateCall(tool: string, input: Record<string, unknown>, sta
     return blockCall(tool, 'read budget spent → only paths in permitted roots now.')
   }
   if (WRITE_TOOLS.has(tool)) {
+    if (typeof input.path !== 'string' || !input.path.trim()) {
+      return blockCall(tool, 'LEAD_PATH_REQUIRED: pass the explicit path under `~/.pi/agent/lead/`; for anchored edits, read that file and use the fresh anchors, not headings.')
+    }
     if (isAllowedGatePath(input.path, 'write', opts)) return { allow: true, debit: 0, reason: undefined }
     return blockCall(tool, 'Writes only under `~/.pi/agent/lead/`.')
   }
@@ -320,12 +324,34 @@ export default function (pi: ExtensionAPI) {
     stagedReal = false
   }
   const resetNotes = () => { calls = 0; chars = 0; volBand = 0 }
+  // Keep the lead loadout between runs. Only restore tools for an explicitly
+  // armed, admitted direct run; preserve lazy activations across transitions.
+  const maskedTools = new Set<string>()
+  const restoreLeadTools = () => {
+    if (maskedTools.size === 0) return
+    pi.setActiveTools([...new Set([...pi.getActiveTools(), ...maskedTools])])
+    maskedTools.clear()
+  }
+  const syncLeadTools = () => {
+    if (!gateApplies(gate.mode)) {
+      restoreLeadTools()
+      return
+    }
+    const active = pi.getActiveTools()
+    const next = active.filter((tool) => {
+      if (GATE_EXEMPT.has(tool) || READ_TOOLS.has(tool) || WRITE_TOOLS.has(tool)) return true
+      maskedTools.add(tool)
+      return false
+    })
+    if (next.length !== active.length) pi.setActiveTools(next)
+  }
   pi.on('session_start', (_event, ctx) => {
     resetNotes()
     band = -1
     gate.readsUsed = 0
     gate.mode = enabled ? 'gated' : 'off'
     clearRunInput()
+    syncLeadTools()
     if (enabled && ctx.hasUI) ctx.ui.notify('Lead gate on: delegate work; /direct for one direct prompt; PI_LEAD_GATE=0 disables.', 'info')
     return recordGateSession(agentDir, ctx, enabled)
   })
@@ -334,6 +360,7 @@ export default function (pi: ExtensionAPI) {
   })
   pi.on('input', ({ source, streamingBehavior }, ctx) => {
     if (!enabled) return
+    if (stagedReal && gate.mode === 'direct-armed') syncLeadTools()
     stagedReal = false
     // Pi 1.6.0 cannot link overlapping input events to the run that starts.
     inputsSinceRunBoundary += 1
@@ -344,18 +371,26 @@ export default function (pi: ExtensionAPI) {
     stagedReal = event.messageType === 'user' && pendingReal
     pendingReal = false
     if (event.messageType === 'user') resetNotes()
+    // Pi builds the starting system message after this hook, before agent_start.
+    // Direct execution itself remains gated until agent_start admits this input.
+    if (stagedReal && gate.mode === 'direct-armed') restoreLeadTools()
+    else syncLeadTools()
   })
   pi.on('agent_start', () => {
     const admittedReal = stagedReal
     clearRunInput()
-    if (!admittedReal) return
-    gate.readsUsed = 0
-    if (gate.mode === 'direct-armed') gate.mode = 'direct-pending'
-    else if (gate.mode === 'direct-pending') gate.mode = 'gated'
+    if (admittedReal) {
+      gate.readsUsed = 0
+      if (gate.mode === 'direct-armed') gate.mode = 'direct-pending'
+      else if (gate.mode === 'direct-pending') gate.mode = 'gated'
+    }
+    syncLeadTools()
   })
+  pi.on('turn_start', syncLeadTools)
   pi.on('agent_settled', () => {
     clearRunInput()
     if (gate.mode === 'direct-pending') gate.mode = 'gated'
+    syncLeadTools()
   })
   pi.registerCommand('direct', {
     description: 'Permit direct work through the next user prompt',
@@ -370,7 +405,7 @@ export default function (pi: ExtensionAPI) {
     },
   })
   pi.on('tool_call', (event, ctx) => {
-    if (gate.mode !== 'gated') return
+    if (!gateApplies(gate.mode)) return
     let decision: GateDecision
     try {
       decision = decideGateCall(event.toolName, event.input ?? {}, gate, { cwd: ctx.cwd, home, roots, readBudget })
@@ -386,7 +421,7 @@ export default function (pi: ExtensionAPI) {
     if (!nudgeActive(ctx) || EXEMPT.has(event.toolName)) return undefined
     calls += 1
     let note = ''
-    if (gate.mode !== 'gated' && shouldNudgeCalls(calls)) note += callNote(calls)
+    if (!gateApplies(gate.mode) && shouldNudgeCalls(calls)) note += callNote(calls)
     chars += textLength(event.content)
     if (VOLUME_STEP > 0 && Math.floor(chars / VOLUME_STEP) > volBand) {
       volBand = Math.floor(chars / VOLUME_STEP)

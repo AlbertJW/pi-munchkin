@@ -1,21 +1,12 @@
 ---
-description: Change a task into a short brief, based on the project, before substantial work
+description: Prepare an evidence-backed brief before substantial project work
 ---
 
-1. Facts via `scout` (Lead gate → no direct reads): applicable AGENTS.md, manifests, lockfiles, related code.
-2. Unknown or changing API → `researcher` reads official docs for installed version.
+Read applicable project instructions, manifests, and relevant existing work. If Lead gate is active, use a `scout` with explicit repo `cwd`; use permitted reads for evidence. Unfamiliar or changing API → check installed-version primary sources.
 
-Short brief:
-- Result + acceptance criteria a person can observe.
-- Scope, constraints, open decisions.
-- Existing frameworks/libraries + pinned versions, with source or "unknown".
-- Docs or local examples to read.
-- Smallest plan, with checks for behavior + correct framework use.
+Return a brief: observable result; in/out of scope; current stack and versions with sources; acceptance criteria plus exact checks; consequential open decisions. Pick the smallest plan that meets acceptance. Use unknown for facts you could not verify. Ask only when uncertainty changes scope, authorization, or acceptance.
 
-- Reuse current stack + existing solutions.
-- Find routine details yourself. Ask only about doubt with big consequences.
-- No files or deps just to prep brief.
-- User asked for implementation → continue after brief. User asked to approve first → stop after brief.
+If implementation was requested, continue in the permitted mode. If approval was requested, stop at the brief. No preparatory edits or dependencies.
 
 Task:
 $@

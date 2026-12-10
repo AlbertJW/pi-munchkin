@@ -18,13 +18,13 @@
     }
   },
   "local": {
-    "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-128k",
+    "model": "llama-swap/qwen4-35b-a3b-strata-rco-iq3xxs-256k",
     "reviewer": {
       "mode": "fixed",
-      "model": "llama-swap/qwen4-35b-a3b-strata-q4kxl-128k"
+      "model": "llama-swap/qwen4-35b-a3b-strata-rco-iq3xxs-256k"
     },
     "autoMap": {
-      "*": "llama-swap/qwen4-35b-a3b-strata-q4kxl-128k"
+      "*": "llama-swap/qwen4-35b-a3b-strata-rco-iq3xxs-256k"
     },
     "subagentsProfile": "local",
     "subagentConfig": {
