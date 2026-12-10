@@ -32,7 +32,22 @@
       },
       "worker": {
         "model": "llama-swap/qwen4-35b-a3b-strata-rco-iq3xxs-256k",
-        "advertise": true
+        "advertise": true,
+        "tools": [
+          "read",
+          "grep",
+          "find",
+          "ls",
+          "bash",
+          "replace",
+          "insert",
+          "write",
+          "contact_supervisor"
+        ],
+        "mutationTools": [
+          "replace",
+          "insert"
+        ]
       },
       "reviewer": {
         "model": "llama-swap/qwen4-35b-a3b-strata-rco-iq3xxs-256k",
@@ -47,7 +62,22 @@
       },
       "delegate": {
         "model": "llama-swap/qwen4-35b-a3b-strata-rco-iq3xxs-256k",
-        "advertise": true
+        "advertise": true,
+        "tools": [
+          "read",
+          "grep",
+          "find",
+          "ls",
+          "bash",
+          "replace",
+          "insert",
+          "write",
+          "contact_supervisor"
+        ],
+        "mutationTools": [
+          "replace",
+          "insert"
+        ]
       }
     },
     "defaultModel": "llama-swap/qwen4-35b-a3b-strata-rco-iq3xxs-256k"

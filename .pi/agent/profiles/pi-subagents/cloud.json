@@ -33,7 +33,22 @@
       },
       "worker": {
         "model": "openai-codex/gpt-6.2-sol",
-        "advertise": true
+        "advertise": true,
+        "tools": [
+          "read",
+          "grep",
+          "find",
+          "ls",
+          "bash",
+          "replace",
+          "insert",
+          "write",
+          "contact_supervisor"
+        ],
+        "mutationTools": [
+          "replace",
+          "insert"
+        ]
       },
       "reviewer": {
         "model": "openai-codex/gpt-6.2-sol",
@@ -48,7 +63,22 @@
       },
       "delegate": {
         "model": "openai-codex/gpt-6.2-sol",
-        "advertise": true
+        "advertise": true,
+        "tools": [
+          "read",
+          "grep",
+          "find",
+          "ls",
+          "bash",
+          "replace",
+          "insert",
+          "write",
+          "contact_supervisor"
+        ],
+        "mutationTools": [
+          "replace",
+          "insert"
+        ]
       }
     },
     "defaultModel": "openai-codex/gpt-6.2-sol"
