@@ -17,6 +17,7 @@
 - A desktop capture can open a consent portal you cannot see or accept. If it waits, tell the user; do not retry or bypass consent. Prefer `get_app_state` without screenshots and AT-SPI actions; capture pixels only when necessary. Avoid raising an already front window.
 - User Chrome: `chrome_*` only after `/chrome authorize`. Missing tools → tell user; `/chrome doctor` can diagnose. Verify the same `targetId` after navigation; inspect collapsed lists before claiming completeness. Background mode may block tab activation; use the target or ask. Do not send desktop input to Chrome or move the user's tabs.
 - Desktop coordinate input (not Chrome): when the authorized action needs it, use the host's `ptr` tool. Match the coordinate space (`--window` for window-relative captured coordinates). Verify the result of one uncertain action before the next. Only batch a known, verified sequence; AT-SPI is preferable for normal app actions.
+- Shell input tools (`ydotool`, `wtype`, `xdotool`) on the real desktop are blocked: a stuck key once locked the user's keyboard. Live GUI check of an app → hidden workspace, or hand the steps to the user; never brief a worker to drive the real desktop.
 - Private GUI work: see `agent-workspace-linux` for the Xvfb workspace, input proof, and cleanup. It is not a sandbox. Finish visual checks with `visual-qa`.
 
 ## Jobs and configuration

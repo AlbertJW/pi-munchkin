@@ -14,7 +14,7 @@ inheritGlobalContext: false
 inheritSkills: false
 defaultContext: fresh
 defaultProgress: false
-timeoutMs: 600000
+timeoutMs: 1800000
 ---
 
 # Independent review

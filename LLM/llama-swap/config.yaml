@@ -41,7 +41,7 @@ models:
     metadata:
       engine: strata-qwen4exp
       context_length: 262144
-      client_max_tokens: 16384
+      client_max_tokens: 32768
       client_thinking_level_map:
         medium: high
         xhigh: xhigh
