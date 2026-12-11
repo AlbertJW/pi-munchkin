@@ -1,0 +1,83 @@
+#!/usr/bin/python3 -I
+"""Release keys left held on ydotoold's virtual device.
+
+ydotoold keeps a pressed key down until something releases it, so a forgotten
+release or a killed command locks the desktop (2026-12-10: stuck Alt, reboot).
+Any key or button held longer than LIMIT is released; if it stays down, the
+daemon is restarted, which removes the virtual device. Only devices named
+"ydotoold virtual device" are opened, never the physical keyboard.
+"""
+import fcntl, glob, os, subprocess, sys, time
+
+LIMIT, POLL, RETRY = 3.0, 0.2, 1.0
+NAME = "ydotoold virtual device"
+NBYTES = 0x300 // 8  # KEY_CNT bits
+EVIOCGKEY = (2 << 30) | (NBYTES << 16) | (ord("E") << 8) | 0x18
+RUNTIME = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+ENV = {**os.environ, "YDOTOOL_SOCKET": f"{RUNTIME}/.ydotool_socket"}
+YDOTOOL = os.path.expanduser("~/.local/bin/ydotool")
+
+
+def devices():
+    for path in glob.glob("/sys/class/input/event*/device/name"):
+        try:
+            with open(path) as f:
+                if f.read().strip() == NAME:
+                    yield "/dev/input/" + path.split("/")[4]
+        except OSError:
+            pass  # unplugged while scanning
+
+
+def held(dev):
+    fd = os.open(dev, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+    try:
+        buf = bytearray(NBYTES)
+        fcntl.ioctl(fd, EVIOCGKEY, buf)
+    finally:
+        os.close(fd)
+    return {i for i in range(NBYTES * 8) if buf[i // 8] >> (i % 8) & 1}
+
+
+def run(*cmd):
+    try:
+        r = subprocess.run(cmd, env=ENV, timeout=10, capture_output=True, text=True)
+        if r.returncode:
+            print(f"{cmd[0]} exited {r.returncode}: {r.stderr.strip()}", flush=True)
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"{cmd[0]} failed: {e}", flush=True)
+
+
+def main():
+    since, tried = {}, None  # (device, code) -> first seen held; time of last release
+    failing = set()
+    while True:
+        now, down = time.monotonic(), set()
+        for dev in devices():
+            try:
+                down |= {(dev, code) for code in held(dev)}
+                failing.discard(dev)
+            except FileNotFoundError:
+                pass
+            except OSError as e:
+                if dev not in failing:
+                    print(f"cannot read {dev}: {e}", file=sys.stderr, flush=True)
+                    failing.add(dev)
+        since = {k: since.get(k, now) for k in down}
+        stuck = {k for k, t in since.items() if now - t >= LIMIT}
+        if not stuck:
+            tried = None
+        elif tried is None:
+            codes = sorted({code for _, code in stuck})
+            print(f"releasing keys held over {LIMIT:g}s: {codes}", flush=True)
+            run(YDOTOOL, "key", *(f"{c}:0" for c in codes))
+            tried = time.monotonic()
+        elif now - tried >= RETRY:
+            print("still held; restarting ydotoold", flush=True)
+            run("pkill", "-u", str(os.getuid()), "-x", "ydotoold")  # also one not run by systemd
+            run("systemctl", "--user", "restart", "ydotoold.service")
+            since, tried = {}, None
+        time.sleep(POLL)
+
+
+if __name__ == "__main__":
+    main()

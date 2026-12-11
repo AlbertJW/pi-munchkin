@@ -11,6 +11,7 @@
 #   ptr abs X Y                                raw ABS 0..65535, no scaling
 #   ptr type "text"
 #   ptr key CODE [CODE...]                     28=Enter, 15=Tab, 1=Esc
+#                                              combo: 29:1 46:1 46:0 29:0 (release every press)
 #
 # Coordinate spaces:
 #   default          desktop pixels (2560x1440 here)
@@ -160,6 +161,30 @@ case "$cmd" in
     ;;
   key)
     [ $# -ge 1 ] || usage
+    # A press with no later release leaves the key down on the whole desktop. Check before sending.
+    held=" "
+    for k in "$@"; do
+      code=${k%:*}
+      case "$code" in
+        ''|*[!0-9]*) echo "ptr: bad key '$k': use CODE, CODE:1 or CODE:0" >&2; exit 2 ;;
+      esac
+      case "$k" in
+        *:1) held="$held$code " ;;
+        *:0|"$code")
+          while :; do
+            case "$held" in
+              *" $code "*) held="${held%%" $code "*} ${held#*" $code "}" ;;
+              *) break ;;
+            esac
+          done
+          ;;
+        *) echo "ptr: bad key '$k': use CODE, CODE:1 or CODE:0" >&2; exit 2 ;;
+      esac
+    done
+    if [ -n "${held# }" ]; then
+      echo "ptr: refusing: key(s)${held% } pressed but never released; add CODE:0 in the same command. Nothing was sent." >&2
+      exit 2
+    fi
     guard_focus
     ensure_daemon || exit 1
     # ydotool wants CODE:1 CODE:0 and silently treats a bare CODE as a delay, so `ptr key 1` used to

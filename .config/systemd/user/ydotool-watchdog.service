@@ -1,0 +1,10 @@
+[Unit]
+Description=Release keys left held on the ydotool virtual keyboard
+
+[Service]
+ExecStart=%h/.local/bin/ydotool-watchdog
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target
