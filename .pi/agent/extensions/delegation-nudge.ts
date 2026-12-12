@@ -12,6 +12,9 @@
 // Qwen skipped delegation entirely while the notes were claude-bridge only). PI_ORCH_NUDGE=0
 // disables the notes. Thresholds: PI_ORCH_NUDGE_EVERY, PI_ORCH_VOLUME_STEP,
 // PI_ORCH_CONTEXT_START, PI_ORCH_CONTEXT_STEP.
+// Image files (png/jpg/webp/gif) under /tmp are free Lead reads, so it can check visual-qa crops.
+// A subagent call with a misnamed deadline (`timeout`, `deadline`, …) is refused in every session,
+// gated or not: pi-subagents drops unknown top-level fields, so the run would get the default.
 // Only interactive or RPC prompts that start a run reset the gate's read budget. The old notes
 // reset for all user messages that start a run, including idle subagent wakes.
 
@@ -42,16 +45,34 @@ const GATE_EXEMPT = new Set([
   // pi-plan-mode and pi-blackhole memory tools: planning and notes, no file or shell access.
   'plan_mode_question', 'plan_mode_complete', 'record_observations', 'record_reflections', 'drop_observations',
 ])
+const IMAGE_FILE = /\.(png|jpe?g|webp|gif)$/i
 const READ_TOOLS = new Set(['read', 'grep', 'find', 'ls'])
 const WRITE_TOOLS = new Set(['write', 'edit', 'replace', 'insert', 'undo_last_change', 'replace_match'])
 
 type GateMode = 'off' | 'gated' | 'direct-armed' | 'direct-pending'
 const gateApplies = (mode: GateMode) => mode === 'gated' || mode === 'direct-armed'
 type GateState = { mode: GateMode; readsUsed: number }
-type GateRoots = { lead: string; readOnly: readonly string[]; research: string; sessions?: string }
+type GateRoots = { lead: string; readOnly: readonly string[]; research: string; sessions?: string; images?: readonly string[] }
 type GatePaths = { cwd: string; home: string; roots: GateRoots }
 type GateOptions = GatePaths & { readBudget: number }
 type GateDecision = { allow: true; debit: 0 | 1; reason: undefined } | { allow: false; debit: 0; reason: string }
+
+// pi-subagents accepts these deadline fields; any other deadline-like top-level key is silently dropped.
+const SUBAGENT_DEADLINE_FIELDS = new Set(['timeoutMs', 'maxRuntimeMs', 'toolTimeoutMs', 'checkpointBeforeDeadlineMs'])
+const DEADLINE_LIKE = /^(timeout|time_?limit|deadline|max_?run_?time|runtime|duration|max_?duration)/i
+
+// Lead calls wrote `timeout: 5400` (bash and then_run take seconds as `timeout`); pi-subagents ignored it
+// and applied the config default. Refuse instead, with the exact field to use.
+export function checkSubagentDeadline(input: Record<string, unknown>): string | undefined {
+  const bad = Object.keys(input ?? {}).filter((key) => DEADLINE_LIKE.test(key) && !SUBAGENT_DEADLINE_FIELDS.has(key))
+  if (!bad.length) return undefined
+  const value = input[bad[0]]
+  const example = typeof value === 'number' && Number.isFinite(value) && value > 0
+    ? ` If ${value} = seconds → \`timeoutMs: ${Math.round(value * 1000)}\` (${Math.round(value / 60)} min).`
+    : ' Example: `timeoutMs: 5400000` = 90 min.'
+  return `subagent: \`${bad.join('`, `')}\` = not a subagent field → silently dropped → run gets config default. ` +
+    `Deadline = \`timeoutMs\` in milliseconds (top level or in \`options\`).${example} Nothing started → resend the call.`
+}
 
 export function isRealPrompt(source: InputEvent['source']): boolean {
   return source === 'interactive' || source === 'rpc'
@@ -156,6 +177,11 @@ export function isAllowedGatePath(raw: unknown, access: 'read' | 'write', opts: 
     return realRoot !== undefined && isWithin(path, realRoot)
   })) return true
   if (access === 'write') return false
+  // Screenshots and crops (visual-qa evidence): image files only, so the Lead can check pixels itself.
+  if (IMAGE_FILE.test(path) && (roots.images ?? []).some((root) => {
+    const realRoot = resolveGatePath(root, cwd, home)
+    return realRoot !== undefined && isWithin(path, realRoot)
+  })) return true
   // Subagent artifacts of any session directory: sessions/<cwd-key>/subagent-artifacts/**.
   const sessions = roots.sessions ? resolveGatePath(roots.sessions, cwd, home) : undefined
   if (sessions && isWithin(path, sessions)) {
@@ -307,6 +333,7 @@ export default function (pi: ExtensionAPI) {
       // Skill files are instructions, not work output: free to read.
       join(agentDir, 'skills'), join(home, '.agents', 'skills'), join(agentDir, 'npm', 'node_modules', 'pi-subagents', 'skills'),
     ],
+    images: ['/tmp'],
     research: join(agentDir, 'research'),
     sessions: join(agentDir, 'sessions'),
   }
@@ -405,6 +432,11 @@ export default function (pi: ExtensionAPI) {
     },
   })
   pi.on('tool_call', (event, ctx) => {
+    // Applies with the gate off and in children too: any caller can misname the deadline.
+    if (event.toolName === 'subagent') {
+      const why = checkSubagentDeadline((event.input ?? {}) as Record<string, unknown>)
+      if (why) return { block: true, reason: why }
+    }
     if (!gateApplies(gate.mode)) return
     let decision: GateDecision
     try {

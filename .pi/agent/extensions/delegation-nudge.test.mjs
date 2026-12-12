@@ -8,7 +8,7 @@ import { resolveEffectiveSubagentModel } from '../npm/node_modules/pi-subagents/
 import { createJiti } from '../npm/node_modules/jiti/lib/jiti.mjs'
 
 const jiti = createJiti(import.meta.url, { fsCache: false })
-const { default: loadExtension, decideGateCall, isAllowedGatePath, isRealPrompt, normalizeToolPath, resolveToolReadPath } =
+const { default: loadExtension, checkSubagentDeadline, decideGateCall, isAllowedGatePath, isRealPrompt, normalizeToolPath, resolveToolReadPath } =
   await jiti.import('./delegation-nudge.ts')
 
 function fixture(t) {
@@ -941,4 +941,50 @@ test('planning and memory tools pass the gate', (t) => {
   for (const tool of ['plan_mode_question', 'plan_mode_complete', 'record_observations', 'record_reflections', 'drop_observations', 'todo', 'subagent']) {
     assert.equal(pi.call(tool), undefined, tool)
   }
+})
+
+test('image files under /tmp are free reads; other /tmp files and image links out of /tmp are not', (t) => {
+  const pi = fakePi(t, { PI_LEAD_GATE_READS: '0' })
+  const dir = mkdtempSync('/tmp/lead-gate-img-')
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const png = join(dir, 'evidence', 'crop-header.png')
+  mkdirSync(dirname(png), { recursive: true })
+  for (const f of [png, join(dir, 'shot.JPG'), join(dir, 'notes.md'), join(dir, 'fake-rpc.py')]) writeFileSync(f, 'x')
+  assert.equal(pi.call('read', { path: png }), undefined)
+  assert.equal(pi.call('read', { path: join(dir, 'shot.JPG') }), undefined)
+  assert.equal(pi.call('read', { path: join(dir, 'notes.md') }).block, true)
+  assert.equal(pi.call('read', { path: join(dir, 'fake-rpc.py') }).block, true)
+  assert.equal(pi.call('ls', { path: dir }).block, true)
+  assert.equal(pi.call('write', { path: png, content: 'y' }).block, true)
+  // A .png name linking out of /tmp resolves to its target first.
+  const outside = join(pi.home, 'private.png')
+  writeFileSync(outside, 'x')
+  if (!outside.startsWith('/tmp/')) {
+    symlinkSync(outside, join(dir, 'link.png'))
+    assert.equal(pi.call('read', { path: join(dir, 'link.png') }).block, true)
+  }
+})
+
+test('a misnamed subagent deadline is refused with the timeoutMs form, gated or not', (t) => {
+  for (const env of [{}, { PI_LEAD_GATE: '0' }, { PI_SUBAGENT_CHILD: '1' }]) {
+    const pi = fakePi(t, env)
+    const result = pi.call('subagent', { agent: 'delegate', task: 'x', timeout: 5400 })
+    assert.equal(result.block, true)
+    for (const detail of ['`timeout`', 'silently dropped', 'timeoutMs: 5400000', '90 min', 'Nothing started']) {
+      assert.ok(result.reason.includes(detail), `Missing ${detail}`)
+    }
+  }
+  const pi = fakePi(t, {})
+  for (const key of ['deadline', 'timeoutSeconds', 'timeout_s', 'maxRuntime', 'time_limit', 'durationMin']) {
+    assert.equal(pi.call('subagent', { agent: 'a', task: 'x', [key]: 60 }).block, true, key)
+  }
+  assert.ok(checkSubagentDeadline({ deadline: '90m' }).includes('timeoutMs: 5400000'))
+  // Fields pi-subagents does read pass through.
+  for (const ok of [
+    { agent: 'a', task: 'x', timeoutMs: 5400000 },
+    { agent: 'a', task: 'x', maxRuntimeMs: 5400000, checkpointBeforeDeadlineMs: 300000, toolTimeoutMs: 1000 },
+    { agent: 'a', task: 'x', options: { timeoutMs: 5400000 } },
+    { action: 'status', id: 'abc' },
+  ]) assert.equal(pi.call('subagent', ok), undefined, JSON.stringify(ok))
+  assert.equal(checkSubagentDeadline({}), undefined)
 })

@@ -279,3 +279,8 @@ Audit of 124 sessions (45.5M chars of tool output): `read` 31%, `bash` 28% (a qu
 - `npm:@agent-sh/computer-use-linux@0.7.59` pinned → no registry check at start. Bump by hand.
 - 57 `*.pre-*` copies archived in harness-git 3a6b1f1, then deleted. Recover: `git --git-dir=~/.harness-config.git show 3a6b1f1:.pi/agent/<file>`.
 - STE_STYLE.md + bin/ste-check.py deleted. Extension model-facing text (delegation-nudge, bash-read-nudge, local-gpu-guard, model-picker, plain-english) → caveman + causal chains. plain-english still tells the rewriter to output normal sentences.
+
+## Subagent deadlines and lead image reads (2026-12-12)
+- Run deadline default: `extensions/subagent/config.json` `timeoutMs` 1800000 → 3600000 (1 h). Qwen tasks ran out at 30 min.
+- pi-subagents shows the model a slim schema: `timeoutMs` appears only inside the `options` description, and unknown top-level fields are dropped silently. The lead wrote `timeout: 5400` (seconds, as `bash`/`then_run` take it), so every run got the default. `extensions/delegation-nudge.ts` now refuses a subagent call with any deadline-like top-level field other than `timeoutMs`/`maxRuntimeMs`/`toolTimeoutMs`/`checkpointBeforeDeadlineMs`, and gives the `timeoutMs` value. This applies gated or not, in children too.
+- Lead gate: image files (png/jpg/webp/gif) under `/tmp` are free reads, so the lead can check visual-qa crops itself. Other `/tmp` files still cost read budget. Test: `node --test extensions/delegation-nudge.test.mjs`.

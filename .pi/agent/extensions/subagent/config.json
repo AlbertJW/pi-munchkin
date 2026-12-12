@@ -4,6 +4,6 @@
   "maxSubagentSpawnsPerSession": 120,
   "maxSubagentSpawnsPerRun": 24,
   "maxActiveAsyncRunsPerSession": 1,
-  "timeoutMs": 1800000,
+  "timeoutMs": 3600000,
   "checkpointBeforeDeadlineMs": 300000
 }
