@@ -15,6 +15,8 @@ Look at real images with `read`. Source, brightness stats, console check, screen
 - Model text-only, or `read` says image content omitted → capture + structural tests still run, visual check NOT done.
 - → report limit, or use image-capable model user already allowed, or human review.
 - No silent model switch. Never claim pixels you couldn't see.
+- Full-screen or dense capture → `read` shrinks it, small text blurs. Also save one crop per panel (≤1000 px wide) from the original → `read` the crops for text + numbers. No shell → have the capture worker save crops.
+- Text, count or label not clearly legible → write "unreadable". Never guess.
 
 ## Capture + look
 
