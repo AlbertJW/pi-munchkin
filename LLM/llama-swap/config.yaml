@@ -16,7 +16,7 @@ macros:
 models:
   qwen4-35b-a3b-strata-rco-iq3xxs-256k:
     name: Qwen4 35B-A3B RCO IQ3_XXS on Strata 256K (default)
-    description: "Default local model - Qwen4-35B-A3B ISTA GSQ-RCO IQ3_XXS on Strata 0.2.29's qwen4exp engine (built for sm_61 with the local nvcc 12.0 patch, ~/LLM/patches/strata-0.2.28-nvcc12.0-dotg.patch), files in models/qwen4-rco, Q8_0 n-gram table, both cards (layer split), 256K int8 KV, MTP spec 3, route tail skip off, vision on CPU (strata-vision from the 0.2.28 build). Holds ~16 GB RAM. Fills both cards: a game on the display card makes it fail to load; use qwen4-gaming then. The previous default (UD-Q4_K_XL, Strata 0.2.28) is still in models/qwen4-strata"
+    description: "Default local model - Qwen4-35B-A3B ISTA GSQ-RCO IQ3_XXS on Strata 0.2.29's qwen4exp engine (built for sm_61 with the local nvcc 12.0 patch, ~/LLM/patches/strata-0.2.28-nvcc12.0-dotg.patch, plus the Pascal dense kernels from strata-0.2.29-sm61, ~/LLM/patches/strata-0.2.29-sm61-dense.patch, on via STRATA_KQ_DENSE_SM60=1), files in models/qwen4-rco, Q8_0 n-gram table, both cards (layer split), 256K int8 KV, MTP spec 3, route tail skip off, vision on CPU (strata-vision from the 0.2.28 build). Holds ~16 GB RAM. Fills both cards: a game on the display card makes it fail to load; use qwen4-gaming then. The previous default (UD-Q4_K_XL, Strata 0.2.28) is still in models/qwen4-strata"
     aliases:
     - qwen4
     - qwen4-35b
@@ -26,6 +26,7 @@ models:
     checkEndpoint: /v1/models
     env:
     - STRATA_ROUTE_TAIL_SKIP=0
+    - STRATA_KQ_DENSE_SM60=1
     cmd: >-
       ~/LLM/strata-0.2.28/.venv/bin/python ~/LLM/strata-0.2.29/terminal/serve/server.py
       --engine strata --config ~/LLM/models/qwen4-rco/serve-2gpu.json
