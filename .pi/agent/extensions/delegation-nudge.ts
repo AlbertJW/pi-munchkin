@@ -19,6 +19,8 @@
 // reset for all user messages that start a run, including idle subagent wakes.
 
 import type { ExtensionAPI, ExtensionContext, InputEvent } from '@earendil-works/pi-coding-agent'
+import { execFile } from 'node:child_process'
+import { isDeepStrictEqual, promisify } from 'node:util'
 import { appendFileSync, existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -231,6 +233,96 @@ export function decideGateCall(tool: string, input: Record<string, unknown>, sta
   return blockCall(tool, 'Lead gate: tool not allowed.')
 }
 
+// Only this harness has an operator-owned check. HOME alone isn't a project identity.
+const HARNESS_ROOTS = new Set(['', 'extensions', 'bin', 'agents', 'profiles', 'prompts', 'skills', 'worktrees'])
+const REVIEW = { agent: 'quality-reviewer', required: true }
+type HostCheck = { cwd: string; pin: string; command: string }
+type HarnessCall = { opaque: boolean; expected?: HostCheck }
+const runProof = promisify(execFile)
+function harnessDispatch(input: Record<string, unknown>, ctx: ExtensionContext, root: string, track: (call: HarnessCall) => void) {
+  if (input.action !== undefined && input.action !== 'resume' && input.action !== 'status') return
+  const path = typeof input.cwd === 'string' ? resolve(ctx.cwd, input.cwd) : ctx.cwd
+  const real = resolveGatePath(path, ctx.cwd, homedir())
+  const scoped = (p: string) => HARNESS_ROOTS.has(relative(root, p).split(sep)[0])
+  if (!scoped(path) && (!real || !scoped(real))) return
+  if (input.workflow !== undefined || input.action !== undefined) {
+    track({ opaque: true })
+    return
+  }
+  const block = (reason: string) => ({ block: true as const, reason: `Lead harness gate: ${reason} See work-review.` })
+  return check().catch(() => block('Cannot resolve worker or frozen verification inputs.'))
+
+  async function check() {
+    const { flattenSubagentToolOptions } = await import('../npm/node_modules/pi-subagents/src/extension/subagent-options.js')
+    const { normalizeGateAcceptance } = await import('../npm/node_modules/pi-subagents/src/runs/shared/acceptance.js')
+    const { discoverAgents, resolveAgentName } = await import('../npm/node_modules/pi-subagents/src/agents/agents.js')
+    const { resolveExecutionAgentScope } = await import('../npm/node_modules/pi-subagents/src/agents/agent-scope.js')
+    const { loadConfig } = await import('../npm/node_modules/pi-subagents/src/extension/config.js')
+    const { resolveDisabledFeatureSurface } = await import('../npm/node_modules/pi-subagents/src/shared/disabled-features.js')
+    const disabled = resolveDisabledFeatureSurface(loadConfig())
+    const params = flattenSubagentToolOptions(input, disabled)
+    if (params.gate !== undefined && disabled.params.has('gate')) return block('Gate shorthand disabled; use native acceptance.verify.')
+    const { agents } = discoverAgents(path, resolveExecutionAgentScope(params.agentScope), ctx.model?.provider,
+      { projectTrusted: ctx.isProjectTrusted() })
+    // Structured tasks/chain take shared defaults. Their items cannot carry overrides.
+    const { getStepAgents } = await import('../npm/node_modules/pi-subagents/src/shared/settings.js')
+    const names = [params.agent, ...(params.tasks ?? []).map(t => t.agent), ...(params.chain ?? []).flatMap(getStepAgents)]
+    if (!names.some(name => name && resolveAgentName(name, agents).agent?.name === 'worker')) return
+    const normalized = normalizeGateAcceptance(params.gate, params.acceptance)
+    if (!normalized.ok || params.acceptance === false || params.agentContract) return block('Use a single explicit policy.')
+    const policy = normalized.acceptance
+    if (!policy || typeof policy !== 'object' || (policy.review && !isDeepStrictEqual(policy.review, REVIEW))) {
+      return block('Worker needs pinned typed replay and quality-reviewer, or an explicit checked exception.')
+    }
+    const exception = policy.level === 'checked' && !policy.verify &&
+      (policy.reason === 'non-code' || policy.reason === 'verification-only')
+    let expected: HostCheck | undefined
+    if (!exception) {
+      if (input.cwd !== path || real !== path || !/^worktrees\/[\w-][\w.-]*\/candidate$/.test(relative(root, path)) ||
+          params.machine || params.worktree || params.isolation === 'worktree' || params.outputSchema) {
+        return block('Use the absolute isolated worktrees/<id>/candidate root without relocation or outputSchema.')
+      }
+      const pin = policy.verify?.[0]?.command?.slice(-64)
+      const command = `"$HOME/.local/bin/node" "$HOME/.pi/agent/bin/harness-proof.mjs" check ${pin}`
+      if (!pin || !/^[a-f0-9]{64}$/.test(pin) || policy.level !== 'verified' ||
+          !isDeepStrictEqual(policy.verify, [{ id: 'gate', command, output: 'json' }])) {
+        return block('Use the exact typed gate pinned to this workspace red receipt.')
+      }
+      // Never execute policy text or load a verifier from the candidate.
+      const home = homedir()
+      const { stdout } = await runProof(join(home, '.local/bin/node'), [join(root, 'bin/harness-proof.mjs'), 'preflight', pin], {
+        cwd: path, env: { HOME: home, PATH: '/usr/bin' }, signal: ctx.signal,
+        timeout: 100_000, killSignal: 'SIGKILL', maxBuffer: 65_536,
+      })
+      if (!isDeepStrictEqual(JSON.parse(stdout), { pin })) return block('Preflight did not confirm the frozen red.')
+      if (params.agent) expected = { cwd: path, pin, command }
+    }
+    // Pi executes the mutated input, not the flattened copy. Preserve other options and routing.
+    const target = (input.options ?? input) as Record<string, unknown>
+    delete input.gate
+    delete input.acceptance
+    delete target.gate
+    target.acceptance = { ...policy, review: { ...REVIEW } }
+    track({ opaque: false, expected })
+  }
+}
+
+// Only downgrade a completed foreground worker. Launch receipts, pauses and unknown states are not failures.
+function missingHostProof(expected: HostCheck, raw: unknown): boolean {
+  const details = raw as import('../npm/node_modules/pi-subagents/src/shared/types.js').Details | undefined
+  if (details?.mode !== 'single' || !details.runId || details.asyncId || details.results?.length !== 1) return false
+  const child = details.results[0]
+  if (child?.agent !== 'worker' || child.index !== 0 || child.exitCode !== 0 || child.outputState !== 'present' ||
+      child.detached || child.interrupted || child.stopped || child.timedOut || child.outputPartial || child.progress?.status === 'running') return false
+  const ledger = child.acceptance
+  const run = ledger?.verifyRuns?.[0]
+  const proof = run?.structuredOutput as { pin?: string; candidate?: string } | undefined
+  return !ledger?.explicit || ledger.evidenceStatus !== 'verified' || ledger.status === 'rejected' ||
+    ledger.verifyRuns?.length !== 1 || run?.command !== expected.command || run.cwd !== expected.cwd ||
+    run.exitCode !== 0 || run.status !== 'passed' || proof?.pin !== expected.pin || !/^[a-f0-9]{64}$/.test(proof.candidate ?? '') ||
+    !Array.isArray(ledger.childReport?.commandsRun) || !ledger.childReport.commandsRun.some(entry => entry?.result === 'passed')
+}
+
 export async function resolveCrewModel(
   ctx: ExtensionContext, role: string, selectedModel = ctx.model, explicit?: string, cwd = ctx.cwd, scope?: string,
 ): Promise<string | undefined> {
@@ -372,7 +464,10 @@ export default function (pi: ExtensionAPI) {
     })
     if (next.length !== active.length) pi.setActiveTools(next)
   }
+  const harnessCalls = new Map<string, HarnessCall>()
+  pi.on('session_shutdown', () => { harnessCalls.clear() })
   pi.on('session_start', (_event, ctx) => {
+    harnessCalls.clear()
     resetNotes()
     band = -1
     gate.readsUsed = 0
@@ -415,6 +510,7 @@ export default function (pi: ExtensionAPI) {
   })
   pi.on('turn_start', syncLeadTools)
   pi.on('agent_settled', () => {
+    harnessCalls.clear()
     clearRunInput()
     if (gate.mode === 'direct-pending') gate.mode = 'gated'
     syncLeadTools()
@@ -431,7 +527,9 @@ export default function (pi: ExtensionAPI) {
       if (ctx.hasUI) ctx.ui.notify('The Lead gate is off until the end of the next user prompt.', 'info')
     },
   })
+  pi.on('tool_execution_end', event => { harnessCalls.delete(event.toolCallId) })
   pi.on('tool_call', (event, ctx) => {
+    harnessCalls.delete(event.toolCallId)
     // Applies with the gate off and in children too: any caller can misname the deadline.
     if (event.toolName === 'subagent') {
       const why = checkSubagentDeadline((event.input ?? {}) as Record<string, unknown>)
@@ -447,9 +545,26 @@ export default function (pi: ExtensionAPI) {
     }
     gate.readsUsed += decision.debit
     if (!decision.allow) return { block: true, reason: decision.reason }
+    if (event.toolName === 'subagent') return harnessDispatch(event.input, ctx, agentDir, call => harnessCalls.set(event.toolCallId, call))
   })
 
   pi.on('tool_result', (event, ctx) => {
+    if (gateApplies(gate.mode) && event.toolName === 'subagent') {
+      const call = harnessCalls.get(event.toolCallId)
+      if (!call) return
+      harnessCalls.delete(event.toolCallId)
+      // A receipt may be async, opaque or incomplete. Never upgrade it from text, exit or aggregate status.
+      const { expected, opaque } = call
+      const failed = expected && !event.isError && missingHostProof(expected, event.details)
+      const why = failed ? 'verification failed or unavailable; inspect ledger before remediation; no automatic retry'
+        : opaque ? 'opaque children; replay separately'
+        : 'check each terminal ledger, host replay and fresh review against current bytes'
+      return {
+        ...(failed ? { isError: true } : {}),
+        content: [...event.content, { type: 'text', text: `\n[Lead] acceptance withheld (unverified by lead): ${why}.` }],
+        ...(event.structuredContent !== undefined ? { structuredContent: event.structuredContent } : {}),
+      }
+    }
     if (!nudgeActive(ctx) || EXEMPT.has(event.toolName)) return undefined
     calls += 1
     let note = ''
