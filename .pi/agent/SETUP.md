@@ -258,13 +258,60 @@ Benchmark and harness: `~/LLM/benchmark-results/20261205-websearch/` (`harness.m
 - Skill `skills/site-crawl`: map or crawl one section of a site through Firecrawl Local.
 - Not done, by choice: anti-bot bypass (stealth browsers, curl-impersonate) for DataDome/Cloudflare/PerimeterX sites, and hosted search providers.
 
-## Local/cloud switch (2026-12-06)
-`/local` puts everything on local Qwen4 (UD-Q4_K_XL on Strata): this session, the default for new sessions, the reviewer, and all
-subagents (profile `local`, one at a time). `/cloud` restores the cloud setup: Opus 5.5 session and reviewer,
-subagents from profile `cloud` (Sol 6.2; Luna for scout, researcher, evidence-auditor; 20 at a time).
-Both setups are in `model-modes.json`; the extension is `extensions/model-modes.ts`. If you change the cloud
-setup by hand, re-snapshot it: copy `settings.json`'s `subagents` block into `profiles/pi-subagents/cloud.json`
-and the reviewer into `model-modes.json`.
+## Model modes: /local, /mac, /cloud (2026-12-06, updated 2026-12-14)
+Each command switches everything at once: this session's model, the default for new sessions, the reviewer, and all
+subagents. The setups are in `model-modes.json`; the subagent mappings are `profiles/pi-subagents/{local,mac,cloud}.json`;
+the extension is `extensions/model-modes.ts` (test: `node --test extensions/model-modes.test.mjs`).
+
+| Mode | Model for every role | Subagents |
+|---|---|---|
+| `/local` | `llama-swap/qwen4-35b-a3b-strata-rco-iq3xxs-256k` (Qwen4 RCO IQ3_XXS, 256K, Strata on both GPUs) | profile `local`, 1 at a time, 1 async run |
+| `/mac` | `macbook/qwen4-35b` (Qwen4 35B-A3B on the MacBook, `192.0.2.103:8080`, 128K) | profile `mac`, 1 at a time, 1 async run |
+| `/cloud` | session and reviewer `openai-codex/gpt-6.3-astra` | profile `cloud`: Sonnet 5.5 for scout, researcher, evidence-auditor; Sol 6.2 for worker, reviewers, delegate; Astra for oracle; 20 at a time, 2 async runs |
+
+`/local` and `/mac` are the same apart from the model. Both profiles pin all eight roles (scout, researcher,
+evidence-auditor, worker, reviewer, quality-reviewer, oracle, delegate) to the mode's model, with no fallback models,
+and disable the claude-code, cursor-agent and codex-exec agents. Both models get the same per-model settings:
+thinking level `low` (`settings.json` `modelThinkingLevels`), compaction override (reserve 16384, keep 6144), and
+`samplingParams` (top_p 0.95, top_k 20, min_p 0, presence_penalty 0) in `models.json`. Temperature and repeat
+penalty are deliberately left out, so the server's own defaults apply (the Strata profile's `serve-2gpu.json`
+sets temperature 0.8).
+
+Two rules make a mode hold in the session that chose it (2026-12-14 fix):
+- **The switch reloads extensions.** pi-subagents reads `extensions/subagent/config.json` (concurrency, async limit)
+  only at load, so before the fix `/mac` took effect only in new sessions; the running session kept the old limit
+  (it showed "Active async capacity: 1/2" and "2/1").
+- **Subagent calls are pinned to the session's own model.** `model-modes.json`, `settings.json` and the profiles are
+  shared by every pi session, so a later switch in another session changed what an open session's subagents used.
+  On 2026-12-14 a `/mac` session's scouts went to `127.0.0.1:8080` and failed with `ECONNREFUSED`. Now a `tool_call`
+  hook checks the session's model: in a `/local` or `/mac` session it sets every subagent target (single, `tasks`,
+  `chain`, workflow `args`) to that model, keeping any `:thinking` suffix, and forces workflows to one at a time.
+  Cloud sessions are not touched. Control actions (`status`, `interrupt`, `resume`, ...) pass unchanged.
+
+The last mode switched sets the default for new sessions, whichever session switched it. If you change the cloud
+setup by hand, re-snapshot it: copy `settings.json`'s `subagents` block into `profiles/pi-subagents/cloud.json` and the
+reviewer into `model-modes.json`.
+
+Plan-limit failover (`model-prefs.json` `failover`, used by `extensions/model-picker.ts`): when a provider's plan runs
+out, its work moves to the other plan until the reset (claude-bridge → `openai-codex/gpt-6.2-sol`, openai-codex →
+`claude-bridge/claude-opus-5-5`), then switches back.
+
+## Retired models and prefix trace (2026-12-14)
+- Removed ISTA 27B (`ista-qwen38-27b-gsq-rco-iq3-xxs-65k-mtp`) and both Gemma 4 26B heretic profiles
+  (`gemma4-26b-vision-tagger`, `gemma4-26b-agent`) from `models.json`, `settings.json` compaction overrides,
+  `model-prefs.json`, `extensions/model-picker.ts` and `~/LLM/llama-swap/config.yaml`. Model files on disk are untouched.
+- `extensions/prefix-trace.ts` (2026-12-13): observe-only, logs hashes (no prompt text) of each Qwen4 request's
+  system prompt, tools and messages, and where the prompt first differs from the previous request, to find
+  prefix-cache breaks. Output `prefix-trace/YYYY-MM-DD.jsonl`; off with `PI_PREFIX_TRACE=0` or delete the file.
+- Backup copies from the mode fix and model removal (15 `*.pre-*`/`*.bak*` files) archived in
+  `~/LLM/backups/pre-copies-archive-20261214.tar.gz`, then deleted.
+
+## Lead harness gate: workflow block (2026-12-14)
+`extensions/delegation-nudge.ts` now blocks, in harness scope, a `subagent` call with `workflow` and no `action`:
+workflow children run in-process with no per-child proof. status/resume still pass, labelled unverified.
+Process and evidence: `lead/harness-reliability-cycle.md` (G1). Open gaps: `schedule.create` with a workflow,
+untrimmed `action` values, async completion, resume of retained runs, authorized index writes under a checked
+exception. Tests: `node --test extensions/harness-gate.test.mjs`.
 
 ## Token diet (2026-12-08)
 Audit of 124 sessions (45.5M chars of tool output): `read` 31%, `bash` 28% (a quarter of it `cat`/`sed -n`/`head` file dumps), `write` 10.5% (hashline auto-read echoed the whole file after each write).
