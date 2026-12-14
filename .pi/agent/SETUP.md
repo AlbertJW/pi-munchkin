@@ -331,3 +331,13 @@ Audit of 124 sessions (45.5M chars of tool output): `read` 31%, `bash` 28% (a qu
 - Run deadline default: `extensions/subagent/config.json` `timeoutMs` 1800000 → 3600000 (1 h). Qwen tasks ran out at 30 min.
 - pi-subagents shows the model a slim schema: `timeoutMs` appears only inside the `options` description, and unknown top-level fields are dropped silently. The lead wrote `timeout: 5400` (seconds, as `bash`/`then_run` take it), so every run got the default. `extensions/delegation-nudge.ts` now refuses a subagent call with any deadline-like top-level field other than `timeoutMs`/`maxRuntimeMs`/`toolTimeoutMs`/`checkpointBeforeDeadlineMs`, and gives the `timeoutMs` value. This applies gated or not, in children too.
 - Lead gate: image files (png/jpg/webp/gif) under `/tmp` are free reads, so the lead can check visual-qa crops itself. Other `/tmp` files still cost read budget. Test: `node --test extensions/delegation-nudge.test.mjs`.
+
+## Publishing to pi-munchkin (2026-12-14)
+harness-git has no remote. The public repo `github.com:AlbertJW/pi-munchkin` `main` is a separate, sanitized history:
+each local master commit is replayed there as its own commit ending "Sanitized copy of harness master <sha8>.".
+`bin/pm-push.sh` does the replay (dry run by default; `--push` to publish, fast-forward only). It applies the
+standing substitutions from `scratch/security-policy.md` (home path → `~`, session slug → `home-user`, LAN prefix →
+`192.0.2.`; the prefix itself is in the untracked `scratch/pm-push.conf`), checks each replayed tree against the
+sanitized local tree, and stops on leftover private literals, secret-like strings or other author metadata.
+The AGENTS.md security-hygiene-check still applies for the contextual review. GitHub backup before the 2026-12-14
+branch review: `~/LLM/backups/pi-munchkin-mirror-20261214.git`.
