@@ -1,0 +1,85 @@
+{
+  "subagents": {
+    "agentOverrides": {
+      "claude-code": {
+        "disabled": true
+      },
+      "claude-code-writer": {
+        "disabled": true
+      },
+      "cursor-agent": {
+        "disabled": true
+      },
+      "cursor-agent-writer": {
+        "disabled": true
+      },
+      "codex-exec": {
+        "disabled": true
+      },
+      "codex-exec-writer": {
+        "disabled": true
+      },
+      "scout": {
+        "model": "macbook/qwen4-35b",
+        "advertise": true
+      },
+      "researcher": {
+        "model": "macbook/qwen4-35b",
+        "advertise": true
+      },
+      "evidence-auditor": {
+        "model": "macbook/qwen4-35b"
+      },
+      "worker": {
+        "model": "macbook/qwen4-35b",
+        "advertise": true,
+        "tools": [
+          "read",
+          "grep",
+          "find",
+          "ls",
+          "bash",
+          "replace",
+          "insert",
+          "write",
+          "contact_supervisor"
+        ],
+        "mutationTools": [
+          "replace",
+          "insert"
+        ]
+      },
+      "reviewer": {
+        "model": "macbook/qwen4-35b",
+        "advertise": true
+      },
+      "quality-reviewer": {
+        "model": "macbook/qwen4-35b"
+      },
+      "oracle": {
+        "model": "macbook/qwen4-35b",
+        "advertise": true
+      },
+      "delegate": {
+        "model": "macbook/qwen4-35b",
+        "advertise": true,
+        "tools": [
+          "read",
+          "grep",
+          "find",
+          "ls",
+          "bash",
+          "replace",
+          "insert",
+          "write",
+          "contact_supervisor"
+        ],
+        "mutationTools": [
+          "replace",
+          "insert"
+        ]
+      }
+    },
+    "defaultModel": "macbook/qwen4-35b"
+  }
+}

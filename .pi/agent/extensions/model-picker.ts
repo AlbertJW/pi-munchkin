@@ -38,7 +38,6 @@ const DEFAULTS = {
     'llama-swap/qwen4-35b-a3b-strata-rco-iq3xxs-256k',
     'llama-swap/qwen4-35b-a3b-ud-q4kxl-128k',
     'llama-swap/qwen4-35b-a3b-ud-q4kxl-64k-gaming',
-    'llama-swap/ista-qwen38-27b-gsq-rco-iq3-xxs-65k-mtp',
   ],
   reviewer: { mode: 'auto' },
   reviewerThinking: 'high',

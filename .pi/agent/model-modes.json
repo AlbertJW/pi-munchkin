@@ -1,9 +1,9 @@
 {
   "cloud": {
-    "model": "claude-bridge/claude-opus-5-5",
+    "model": "openai-codex/gpt-6.3-astra",
     "reviewer": {
       "mode": "fixed",
-      "model": "claude-bridge/claude-opus-5-5"
+      "model": "openai-codex/gpt-6.3-astra"
     },
     "autoMap": {
       "openai-codex": "claude-bridge/claude-sonnet-5-5",
@@ -27,6 +27,21 @@
       "*": "llama-swap/qwen4-35b-a3b-strata-rco-iq3xxs-256k"
     },
     "subagentsProfile": "local",
+    "subagentConfig": {
+      "globalConcurrencyLimit": 1,
+      "maxActiveAsyncRunsPerSession": 1
+    }
+  },
+  "mac": {
+    "model": "macbook/qwen4-35b",
+    "reviewer": {
+      "mode": "fixed",
+      "model": "macbook/qwen4-35b"
+    },
+    "autoMap": {
+      "*": "macbook/qwen4-35b"
+    },
+    "subagentsProfile": "mac",
     "subagentConfig": {
       "globalConcurrencyLimit": 1,
       "maxActiveAsyncRunsPerSession": 1

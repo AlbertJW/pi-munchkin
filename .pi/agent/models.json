@@ -20,12 +20,10 @@
           "id": "qwen4-35b-a3b-strata-rco-iq3xxs-256k",
           "name": "Qwen4 35B-A3B RCO IQ3_XXS on Strata 256K (default)",
           "samplingParams": {
-            "temperature": 1.0,
             "top_p": 0.95,
             "top_k": 20,
             "min_p": 0,
-            "presence_penalty": 0,
-            "repeat_penalty": 1.0
+            "presence_penalty": 0
           },
           "reasoning": true,
           "input": [
@@ -125,117 +123,6 @@
             "high": "high",
             "xhigh": "xhigh",
             "max": "xhigh"
-          }
-        },
-        {
-          "id": "ista-qwen38-27b-gsq-rco-iq3-xxs-65k-mtp",
-          "name": "ISTA 27B",
-          "samplingParams": {
-            "temperature": 1.0,
-            "top_p": 0.95,
-            "top_k": 20,
-            "min_p": 0,
-            "presence_penalty": 0,
-            "repeat_penalty": 1.0
-          },
-          "reasoning": true,
-          "input": [
-            "text",
-            "image"
-          ],
-          "contextWindow": 65536,
-          "maxTokens": 24576,
-          "cost": {
-            "input": 0,
-            "output": 0,
-            "cacheRead": 0,
-            "cacheWrite": 0
-          },
-          "compat": {
-            "supportsReasoningEffort": true
-          },
-          "thinkingLevelMap": {
-            "off": "none",
-            "minimal": "low",
-            "low": "low",
-            "medium": "high",
-            "high": "high",
-            "xhigh": "high",
-            "max": "high"
-          }
-        },
-        {
-          "id": "gemma4-26b-vision-tagger",
-          "name": "Gemma 4 26B Vision (heretic)",
-          "samplingParams": {
-            "temperature": 1.0,
-            "top_p": 0.95,
-            "top_k": 20,
-            "min_p": 0,
-            "presence_penalty": 0,
-            "repeat_penalty": 1.0
-          },
-          "reasoning": true,
-          "input": [
-            "text",
-            "image"
-          ],
-          "contextWindow": 65536,
-          "maxTokens": 16384,
-          "cost": {
-            "input": 0,
-            "output": 0,
-            "cacheRead": 0,
-            "cacheWrite": 0
-          },
-          "compat": {
-            "supportsReasoningEffort": true
-          },
-          "thinkingLevelMap": {
-            "off": "none",
-            "minimal": "low",
-            "low": "low",
-            "medium": "medium",
-            "high": "high",
-            "xhigh": "high",
-            "max": "high"
-          }
-        },
-        {
-          "id": "gemma4-26b-agent",
-          "name": "Gemma 4 26B Agent (heretic)",
-          "samplingParams": {
-            "temperature": 1.0,
-            "top_p": 0.95,
-            "top_k": 64,
-            "min_p": 0,
-            "presence_penalty": 0,
-            "repeat_penalty": 1.0
-          },
-          "reasoning": true,
-          "input": [
-            "text",
-            "image"
-          ],
-          "contextWindow": 65536,
-          "maxTokens": 16384,
-          "cost": {
-            "input": 0,
-            "output": 0,
-            "cacheRead": 0,
-            "cacheWrite": 0
-          },
-          "compat": {
-            "supportsReasoningEffort": true
-          },
-          "thinkingLevelMap": {
-            "off": "none",
-            "minimal": "low",
-            "low": "low",
-            "medium": "medium",
-            "high": "high",
-            "xhigh": "high",
-            "max": "high"
           }
         }
       ]
@@ -342,6 +229,12 @@
             "high": "high",
             "xhigh": "xhigh",
             "max": "xhigh"
+          },
+          "samplingParams": {
+            "top_p": 0.95,
+            "top_k": 20,
+            "min_p": 0,
+            "presence_penalty": 0
           }
         }
       ]

@@ -1,14 +1,14 @@
 {
   "pinned": [
     "claude-bridge/claude-opus-5-5",
+    "openai-codex/gpt-6.3-astra",
     "openai-codex/gpt-6.2-sol",
     "openai-codex/gpt-6.1-sol",
     "claude-bridge/claude-sonnet-5-5",
     "deepseek/deepseek-flash",
     "llama-swap/qwen4-35b-a3b-strata-rco-iq3xxs-256k",
     "llama-swap/qwen4-35b-a3b-ud-q4kxl-128k",
-    "llama-swap/qwen4-35b-a3b-ud-q4kxl-64k-gaming",
-    "llama-swap/ista-qwen38-27b-gsq-rco-iq3-xxs-65k-mtp"
+    "llama-swap/qwen4-35b-a3b-ud-q4kxl-64k-gaming"
   ],
   "reviewer": {
     "mode": "fixed",
@@ -22,5 +22,9 @@
     "quality-reviewer",
     "evidence-auditor",
     "reviewer"
-  ]
+  ],
+  "failover": {
+    "claude-bridge": "openai-codex/gpt-6.2-sol",
+    "openai-codex": "claude-bridge/claude-opus-5-5"
+  }
 }

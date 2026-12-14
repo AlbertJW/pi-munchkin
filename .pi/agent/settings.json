@@ -3,6 +3,10 @@
   "defaultProvider": "llama-swap",
   "defaultModel": "qwen4-35b-a3b-strata-rco-iq3xxs-256k",
   "defaultThinkingLevel": "medium",
+  "modelThinkingLevels": {
+    "llama-swap/qwen4-35b-a3b-strata-rco-iq3xxs-256k": "low",
+    "macbook/qwen4-35b": "low"
+  },
   "theme": "dark",
   "skills": [
     "-~/.agents/skills/ask-matt",
@@ -89,10 +93,6 @@
     "reserveTokens": 32768,
     "keepRecentTokens": 12288,
     "modelOverrides": {
-      "llama-swap/ista-qwen38-27b-gsq-rco-iq3-xxs-65k-mtp": {
-        "reserveTokens": 24576,
-        "keepRecentTokens": 6144
-      },
       "llama-swap/qwen4-35b-a3b-strata-rco-iq3xxs-256k": {
         "reserveTokens": 16384,
         "keepRecentTokens": 6144
@@ -101,11 +101,7 @@
         "reserveTokens": 16384,
         "keepRecentTokens": 6144
       },
-      "llama-swap/gemma4-26b-vision-tagger": {
-        "reserveTokens": 16384,
-        "keepRecentTokens": 6144
-      },
-      "llama-swap/gemma4-26b-agent": {
+      "macbook/qwen4-35b": {
         "reserveTokens": 16384,
         "keepRecentTokens": 6144
       }

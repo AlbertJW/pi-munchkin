@@ -21,15 +21,15 @@
         "disabled": true
       },
       "scout": {
-        "model": "openai-codex/gpt-6-luna",
+        "model": "claude-bridge/claude-sonnet-5-5",
         "advertise": true
       },
       "researcher": {
-        "model": "openai-codex/gpt-6-luna",
+        "model": "claude-bridge/claude-sonnet-5-5",
         "advertise": true
       },
       "evidence-auditor": {
-        "model": "openai-codex/gpt-6-luna"
+        "model": "claude-bridge/claude-sonnet-5-5"
       },
       "worker": {
         "model": "openai-codex/gpt-6.2-sol",
@@ -58,7 +58,7 @@
         "model": "openai-codex/gpt-6.2-sol"
       },
       "oracle": {
-        "model": "openai-codex/gpt-6.2-sol",
+        "model": "openai-codex/gpt-6.3-astra",
         "advertise": true
       },
       "delegate": {
