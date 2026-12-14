@@ -140,7 +140,7 @@ test('lead uses canonical scope and leaves unrelated and read-only launches unto
     { agent: 'quality-reviewer', task: 'implement' }, { agent: 'scout', task: 'implement' }]) assert.equal(await call(input), undefined)
 })
 
-test('lead limits exceptions and labels opaque workflows and revival unverified', async t => {
+test('lead limits exceptions and labels opaque revival unverified', async t => {
   const { call, result, worker, cwd, ctx } = fixture(t)
   for (const reason of ['non-code', 'verification-only']) {
     const input = { ...worker, options: { acceptance: { level: 'checked', reason } } }
@@ -150,7 +150,7 @@ test('lead limits exceptions and labels opaque workflows and revival unverified'
   }
   for (const reason of ['verification-only please', 'non-code: fix', 'research']) assert.equal((await call({ ...worker, acceptance: { level: 'checked', reason } }))?.block, true)
   ctx.cwd = cwd
-  for (const input of [{ cwd, workflow: true }, { cwd, workflow: './tasks.js' }, { cwd, workflow: 'review' }, { action: 'resume', id: 'x', message: 'fix' }]) {
+  for (const input of [{ action: 'resume', id: 'x', message: 'fix' }]) {
     assert.equal(await call(input), undefined)
     assert.match((await result(input, {})).content.at(-1).text, /unverified/)
   }
@@ -218,7 +218,7 @@ test('lead leaves unrelated subagent results exactly untouched', async t => {
 
 test('lead does not leak scoped results across call IDs or lifecycle boundaries', async t => {
   const { call, result, emit, cwd } = fixture(t)
-  const input = { cwd, workflow: true }
+  const input = { cwd, action: 'status', id: 'x' }
   for (const boundary of ['tool_execution_end', 'agent_settled', 'session_shutdown']) {
     assert.equal(await call(input), undefined)
     assert.equal(await emit('tool_result', input, { toolCallId: 'other', content: [] }), undefined, 'unknown call ID must not receive a patch')

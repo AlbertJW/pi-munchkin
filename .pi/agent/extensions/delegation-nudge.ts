@@ -245,11 +245,16 @@ function harnessDispatch(input: Record<string, unknown>, ctx: ExtensionContext, 
   const real = resolveGatePath(path, ctx.cwd, homedir())
   const scoped = (p: string) => HARNESS_ROOTS.has(relative(root, p).split(sep)[0])
   if (!scoped(path) && (!real || !scoped(real))) return
-  if (input.workflow !== undefined || input.action !== undefined) {
+  const block = (reason: string) => ({ block: true as const, reason: `Lead harness gate: ${reason} See work-review.` })
+  // Script and named workflows have no per-child enforcement: block them here. status/resume pass as opaque
+  // (labelled unverified); other actions, validate included, already returned untouched above.
+  if (input.action === undefined && input.workflow !== undefined) {
+    return block('Workflow dispatch has no per-child proof; use a gated worker or replay separately.')
+  }
+  if (input.action !== undefined) {
     track({ opaque: true })
     return
   }
-  const block = (reason: string) => ({ block: true as const, reason: `Lead harness gate: ${reason} See work-review.` })
   return check().catch(() => block('Cannot resolve worker or frozen verification inputs.'))
 
   async function check() {
