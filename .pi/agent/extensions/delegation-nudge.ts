@@ -50,6 +50,9 @@ const GATE_EXEMPT = new Set([
 const IMAGE_FILE = /\.(png|jpe?g|webp|gif)$/i
 const READ_TOOLS = new Set(['read', 'grep', 'find', 'ls'])
 const WRITE_TOOLS = new Set(['write', 'edit', 'replace', 'insert', 'undo_last_change', 'replace_match'])
+// Internal tool that carries the prepareLoadout hook; never declared to the model.
+const LOADOUT_TOOL = 'lead_loadout_hook'
+const LOADER_TOOLS = new Set(['web_enable', 'tool_search'])
 
 type GateMode = 'off' | 'gated' | 'direct-armed' | 'direct-pending'
 const gateApplies = (mode: GateMode) => mode === 'gated' || mode === 'direct-armed'
@@ -451,6 +454,23 @@ export default function (pi: ExtensionAPI) {
   // Keep the lead loadout between runs. Only restore tools for an explicitly
   // armed, admitted direct run; preserve lazy activations across transitions.
   const maskedTools = new Set<string>()
+  const isLeadTool = (tool: string) =>
+    GATE_EXEMPT.has(tool) || READ_TOOLS.has(tool) || WRITE_TOOLS.has(tool)
+  // Keep the activation loaders active (other extensions re-add them) but hidden from the model;
+  // only the gate's own masking removes tools. Removing the loaders here would make it re-add them.
+  const keepActive = (tool: string) => tool === LOADOUT_TOOL || LOADER_TOOLS.has(tool) || isLeadTool(tool)
+  // Lead-only tool set: read, write and orchestration tools. Everything else (web_enable, tool_search,
+  // bash, chrome_click, …) is hidden from the gated Lead. This is the execution gate's visible surface,
+  // not the tool_call blocker: decideGateCall still blocks disallowed calls.
+  const maskNonLeadTools = () => {
+    const active = pi.getActiveTools()
+    const next = active.filter((tool) => {
+      if (keepActive(tool)) return true
+      maskedTools.add(tool)
+      return false
+    })
+    if (next.length !== active.length) pi.setActiveTools(next)
+  }
   const restoreLeadTools = () => {
     if (maskedTools.size === 0) return
     pi.setActiveTools([...new Set([...pi.getActiveTools(), ...maskedTools])])
@@ -461,13 +481,33 @@ export default function (pi: ExtensionAPI) {
       restoreLeadTools()
       return
     }
-    const active = pi.getActiveTools()
-    const next = active.filter((tool) => {
-      if (GATE_EXEMPT.has(tool) || READ_TOOLS.has(tool) || WRITE_TOOLS.has(tool)) return true
-      maskedTools.add(tool)
-      return false
+    maskNonLeadTools()
+  }
+  // Pi exposes hidden tool declarations through a tool's prepareLoadout hook. Keep one internal
+  // tool active for that hook. The activation loaders stay active so their extensions do not
+  // re-add them, but all non-lead tools are hidden from every model request while the gate applies.
+  // This avoids recording mid-conversation tool changes when the loaders would otherwise toggle.
+  if (enabled && typeof pi.registerTool === 'function') {
+    pi.registerTool({
+      name: LOADOUT_TOOL,
+      label: 'Lead loadout hook',
+      description: 'Internal lead-gate loadout hook; not a model tool.',
+      parameters: { type: 'object', properties: {}, additionalProperties: false },
+      defaultActive: true,
+      prepareLoadout: (loadout) => {
+        const hidden = new Set<string>([LOADOUT_TOOL])
+        if (gate.mode === 'gated') {
+          for (const tool of loadout.declared) {
+            if (!isLeadTool(tool.name)) hidden.add(tool.name)
+          }
+        } else {
+          // Direct modes show direct-work tools; keep the activation loaders hidden.
+          for (const name of LOADER_TOOLS) hidden.add(name)
+        }
+        return { hiddenDeclarations: [...hidden] }
+      },
+      execute: async () => ({ content: [{ type: 'text', text: 'Internal lead-gate loadout hook.' }] }),
     })
-    if (next.length !== active.length) pi.setActiveTools(next)
   }
   const harnessCalls = new Map<string, HarnessCall>()
   pi.on('session_shutdown', () => { harnessCalls.clear() })
