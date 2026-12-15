@@ -634,6 +634,19 @@ test('model-picker uses each gated Crew role model for cooldown routing', async 
   }
 })
 
+test('model-picker fails over when a provider login has expired', async (t) => {
+  const { ctx, messages, notices, emit } = await fakeModelPicker(t)
+  ctx.model = { provider: 'claude-bridge', id: 'claude-sonnet-5-5' }
+  await emit('agent_end', { messages: [{
+    role: 'assistant', stopReason: 'error',
+    errorMessage: 'Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in again.',
+  }] })
+  assert.equal(ctx.model.provider, 'openai-codex')
+  assert.equal(ctx.model.id, 'gpt-6.2-sol')
+  assert.ok(messages.some((m) => /needs sign-in/.test(m.text)))
+  assert.ok(notices.some((n) => /needs sign-in/.test(String(n[0]))))
+})
+
 const installedPi = new URL('../npm/node_modules/@earendil-works/pi-coding-agent/dist/', import.meta.url)
 
 test('Pi 1.6.0 path port agrees with the installed normalization and read fallbacks', async (t) => {

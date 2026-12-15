@@ -27,6 +27,7 @@ const CREW_REVIEWERS = new Set(['reviewer', 'quality-reviewer', 'evidence-audito
 const CREW_REVIEW_STATUS = 'The Crew profile controls reviews.'
 const leadPilotActive = () => process.env.PI_LEAD_GATE === '1' && process.env.PI_SUBAGENT_CHILD !== '1'
 const FAILURE = /\b429\b|rate.?limit|quota|usage limit|hit your .*limit|limit reached|overloaded|exceeded|not found|unknown model|no api key|authenticat|unavailable/i
+const AUTH_LIMIT = /Failed to authenticate|login reached its time limit|cannot be renewed|auth login|no api key/i
 
 const DEFAULTS = {
   pinned: [
@@ -135,7 +136,7 @@ function providerCooling(provider) {
 }
 // Which plan an error text belongs to, when the text says so.
 function limitProvider(text) {
-  if (!PLAN_LIMIT.test(text)) return undefined
+  if (!PLAN_LIMIT.test(text) && !AUTH_LIMIT.test(text)) return undefined
   if (/ChatGPT|Codex|openai/i.test(text)) return 'openai-codex'
   if (/Claude|Anthropic/i.test(text)) return 'claude-bridge'
   return undefined
@@ -487,23 +488,25 @@ export default function (pi) {
     const last = [...(event.messages || [])].reverse().find((m) => m.role === 'assistant')
     if (!last || last.stopReason !== 'error' || !ctx.model) return undefined
     const text = String(last.errorMessage || '')
-    if (!PLAN_LIMIT.test(text)) return undefined
+    const authFailure = AUTH_LIMIT.test(text)
+    if (!PLAN_LIMIT.test(text) && !authFailure) return undefined
     const from = keyOf(ctx.model)
     markFailed(from, text)
     const prefs = loadPrefs()
     const f = failoverFor(ctx, prefs, from)
+    const why = authFailure ? 'needs sign-in' : 'hit its plan limit'
     if (!f) {
-      ctx.ui.notify(`${short(from)} hit its plan limit and no failover model is free`, 'warning')
+      ctx.ui.notify(`${short(from)} ${why} and no failover model is free`, 'warning')
       return undefined
     }
     const ok = await pi.setModel(findRef(ctx, f.alt))
     if (!ok) return undefined
     if (!returnTo) returnTo = { ref: from, until: f.until }
-    ctx.ui.notify(`${short(from)} hit its plan limit; switched to ${short(f.alt)} until ${clock(f.until)}`, 'warning')
+    ctx.ui.notify(`${short(from)} ${why}; switched to ${short(f.alt)} until ${clock(f.until)}`, 'warning')
     updateStatus(ctx)
     if (prefs.failoverAutoContinue) {
       pi.sendUserMessage(
-        `[model-picker] ${short(from)} is at its plan limit until ${clock(f.until)}. Thus, this session now uses ` +
+        `[model-picker] ${short(from)} ${why} until ${clock(f.until)}. Thus, this session now uses ` +
           `${short(f.alt)}. Continue the task from the point where it stopped. Do not do finished steps again.`,
         { deliverAs: 'followUp' },
       )

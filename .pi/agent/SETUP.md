@@ -354,3 +354,6 @@ branch review: `~/LLM/backups/pi-munchkin-mirror-20261214.git`.
 - `subagent`: foreground `worker` launches are refused (use `async: true`; foreground children do
   not load parent extensions); unsupported `acceptance` keys (`checks`, `scope`, …) are rejected
   before dispatch. Tests: `node --test extensions/delegation-nudge.test.mjs`.
+- `model-picker.ts`: an expired provider login now triggers the configured failover with a
+  sign-in notice instead of stopping the session. `pm-push.sh` scans added lines for additional
+  GitHub/Slack token shapes, JWTs and private IP ranges.
