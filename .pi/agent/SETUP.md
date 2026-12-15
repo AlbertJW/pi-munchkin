@@ -341,3 +341,16 @@ standing substitutions from `scratch/security-policy.md` (home path → `~`, ses
 sanitized local tree, and stops on leftover private literals, secret-like strings or other author metadata.
 The AGENTS.md security-hygiene-check still applies for the contextual review. GitHub backup before the 2026-12-14
 branch review: `~/LLM/backups/pi-munchkin-mirror-20261214.git`.
+
+## Lead gate tuning and stable tool declarations (2026-12-15)
+- Tool declarations stay stable across runs: the `web_enable`/`tool_search` activation loaders remain
+  active but are hidden from model requests via `prepareLoadout` hidden declarations. This removes
+  mid-session tool churn and preserves `/direct` tool visibility. Regression:
+  `extensions/delegation-nudge-prefix-regress.test.mjs`; wired check: `node --test extensions/*.test.mjs`.
+- Lead gate: the outside-roots read budget now defaults to **5** (`PI_LEAD_GATE_READS` overrides it).
+  A pathless anchored edit reuses the last lead note the Lead read or wrote in that session; writes
+  remain restricted to `~/.pi/agent/lead/`. The execution gate and explicit `/direct` authorization
+  are unchanged.
+- `subagent`: foreground `worker` launches are refused (use `async: true`; foreground children do
+  not load parent extensions); unsupported `acceptance` keys (`checks`, `scope`, …) are rejected
+  before dispatch. Tests: `node --test extensions/delegation-nudge.test.mjs`.

@@ -88,7 +88,7 @@ LEFT=$(grep -rIl --exclude-dir=.git -e "$HOME" -e "$LAN_RE" -e "$USER_NAME" "$CL
 
 # secret patterns in the lines being added
 HITS=$(git -C "$CLONE" diff "origin/$BRANCH" HEAD | grep '^+' | grep -nE \
-  '(^|[^A-Za-z0-9_-])(sk-[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat[_]|AKIA[0-9A-Z]{16}|hf_[A-Za-z0-9]{20,})|BEGIN [A-Z ]*PRIVATE[ ]KEY|https?://[^/ ]*:[^/ ]*@' || true)
+  '(^|[^A-Za-z0-9_-])(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|hf_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,})|BEGIN [A-Z ]*PRIVATE[ ]KEY|https?://[^/ ]*:[^/ ]*@|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|(^|[^A-Za-z0-9])(10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|192\.168\.[0-9]{1,3}\.[0-9]{1,3})' || true)
 [ -z "$HITS" ] || { echo "$HITS" >&2; die "secret-like strings in added lines; review before pushing"; }
 
 AUTH=$(git -C "$CLONE" log --format='%an <%ae>' "origin/$BRANCH..HEAD" | sort -u)

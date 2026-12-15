@@ -157,11 +157,19 @@ test('reads inside the allowed roots do not debit the budget', (t) => {
 })
 
 test('fourth outside or unresolved read is blocked before any tool result', (t) => {
-  const pi = fakePi(t)
+  const pi = fakePi(t, { PI_LEAD_GATE_READS: '3' })
   assert.equal(pi.call('read', { path: `${pi.roots.lead}-elsewhere/notes.md` }), undefined)
   assert.equal(pi.call('grep'), undefined)
   assert.equal(pi.call('ls', { path: '\0' }), undefined)
   const result = pi.call('find', { path: '.' })
+  assert.equal(result.block, true)
+  assert.match(result.reason, /read budget/)
+})
+
+test('default read budget allows five outside reads and blocks the sixth', (t) => {
+  const pi = fakePi(t)
+  for (let i = 0; i < 5; i++) assert.equal(pi.call('ls'), undefined)
+  const result = pi.call('ls')
   assert.equal(result.block, true)
   assert.match(result.reason, /read budget/)
 })
@@ -180,6 +188,24 @@ test('writes elsewhere or edits with no explicit path are blocked', (t) => {
       assert.equal(decideGateCall(tool, { path }, gated, opts).allow, false)
     }
   }
+})
+
+test('pathless lead edits target the last lead note the Lead touched', (t) => {
+  const pi = fakePi(t)
+  const note = join(pi.roots.lead, 'task.md')
+  writeFileSync(note, 'lead note')
+  assert.equal(pi.call('read', { path: note }), undefined)
+  const replaceInput = { remove_from: 'laaa', remove_to: 'laaa', text: 'updated' }
+  assert.equal(pi.call('replace', replaceInput), undefined)
+  assert.equal(replaceInput.path, note)
+  const insertInput = { anchor: 'abcd', direction: 'after', text: 'updated' }
+  assert.equal(pi.call('insert', insertInput), undefined)
+  assert.equal(insertInput.path, note)
+  // A pathless write is still not guessed.
+  assert.equal(pi.call('write', { content: 'new file' }).block, true)
+  // A session reset clears the remembered target.
+  pi.emit('session_start')
+  assert.equal(pi.call('replace', { remove_from: 'x' }).block, true)
 })
 
 test('a symlink out of the Lead root costs read budget and blocks writes', (t) => {
@@ -987,4 +1013,39 @@ test('a misnamed subagent deadline is refused with the timeoutMs form, gated or 
     { action: 'status', id: 'abc' },
   ]) assert.equal(pi.call('subagent', ok), undefined, JSON.stringify(ok))
   assert.equal(checkSubagentDeadline({}), undefined)
+})
+
+test('foreground workers are refused; async workers pass', (t) => {
+  for (const env of [{}, { PI_LEAD_GATE: '0' }, { PI_SUBAGENT_CHILD: '1' }]) {
+    const pi = fakePi(t, env)
+    const blocked = pi.call('subagent', { agent: 'worker', async: false, task: 'edit' })
+    assert.equal(blocked.block, true)
+    assert.match(blocked.reason, /async: true/)
+    assert.match(blocked.reason, /replace\/insert/)
+    assert.equal(pi.call('subagent', { agent: 'worker', async: true, task: 'edit' }), undefined)
+    assert.equal(pi.call('subagent', { agent: 'worker', task: 'edit' }), undefined)
+  }
+  const pi = fakePi(t, {})
+  assert.equal(pi.call('subagent', { agent: 'scout', async: false, task: 'read' }), undefined)
+})
+
+test('unsupported acceptance keys are rejected before dispatch', (t) => {
+  const pi = fakePi(t)
+  const bad = pi.call('subagent', {
+    agent: 'worker', async: true, task: 'x',
+    options: { acceptance: { level: 'checked', reason: 'non-code', checks: ['x'], scope: 'x' } },
+  })
+  assert.equal(bad.block, true)
+  assert.match(bad.reason, /acceptance\.checks/)
+  assert.match(bad.reason, /Nothing started/)
+  const badTop = pi.call('subagent', {
+    agent: 'worker', async: true, task: 'x',
+    acceptance: { level: 'checked', checks: ['x'] },
+  })
+  assert.equal(badTop.block, true)
+  assert.match(badTop.reason, /acceptance\.checks/)
+  assert.equal(pi.call('subagent', {
+    agent: 'worker', async: true, task: 'x',
+    options: { acceptance: { level: 'checked', reason: 'non-code', evidence: ['manual-notes'] } },
+  }), undefined)
 })

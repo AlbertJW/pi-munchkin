@@ -3,9 +3,11 @@
 // delegation-nudge: keep direct work out of the Lead's context so it can plan and decide.
 //
 // The Lead gate is ON by default for every model (2026-12-08); PI_LEAD_GATE=0 disables it. It permits orchestration, reads in
-// artifact and notes roots, and edits in the Lead notes root. PI_LEAD_GATE_READS sets the
-// budget for other or unresolved reads (default 3). /direct pauses the gate through the next
-// user prompt. The gate is not a sandbox. Neither the gate nor the notes run in subagent children.
+// artifact and notes roots, and edits in the Lead notes root. A pathless anchored edit reuses the
+// last lead note the Lead read or wrote. PI_LEAD_GATE_READS sets the budget for other or unresolved
+// reads (default 5). /direct pauses the gate through the next user prompt. The gate is not a sandbox.
+// Neither the gate nor the notes run in subagent children. Foreground worker calls are refused
+// because Pi foreground children do not load the parent's extensions.
 //
 // The old notes report tool counts (only when the gate is off), output volume and context size.
 // PI_ORCH_PROVIDERS selects providers for the notes (default `*` = every provider; 2026-12-08: local
@@ -50,13 +52,18 @@ const GATE_EXEMPT = new Set([
 const IMAGE_FILE = /\.(png|jpe?g|webp|gif)$/i
 const READ_TOOLS = new Set(['read', 'grep', 'find', 'ls'])
 const WRITE_TOOLS = new Set(['write', 'edit', 'replace', 'insert', 'undo_last_change', 'replace_match'])
+const PATHLESS_LEAD_EDIT_TOOLS = new Set(['edit', 'replace', 'insert', 'undo_last_change', 'replace_match'])
+const DEFAULT_READ_BUDGET = 5
+const ACCEPTANCE_KEYS = new Set([
+  'level', 'report', 'preserveStagedIndex', 'criteria', 'evidence', 'verify', 'review', 'stopRules', 'reason',
+])
 // Internal tool that carries the prepareLoadout hook; never declared to the model.
 const LOADOUT_TOOL = 'lead_loadout_hook'
 const LOADER_TOOLS = new Set(['web_enable', 'tool_search'])
 
 type GateMode = 'off' | 'gated' | 'direct-armed' | 'direct-pending'
 const gateApplies = (mode: GateMode) => mode === 'gated' || mode === 'direct-armed'
-type GateState = { mode: GateMode; readsUsed: number }
+type GateState = { mode: GateMode; readsUsed: number; leadPath?: string }
 type GateRoots = { lead: string; readOnly: readonly string[]; research: string; sessions?: string; images?: readonly string[] }
 type GatePaths = { cwd: string; home: string; roots: GateRoots }
 type GateOptions = GatePaths & { readBudget: number }
@@ -77,6 +84,31 @@ export function checkSubagentDeadline(input: Record<string, unknown>): string | 
     : ' Example: `timeoutMs: 5400000` = 90 min.'
   return `subagent: \`${bad.join('`, `')}\` = not a subagent field → silently dropped → run gets config default. ` +
     `Deadline = \`timeoutMs\` in milliseconds (top level or in \`options\`).${example} Nothing started → resend the call.`
+}
+
+// Foreground children do not load the parent's ambient extensions, so a worker cannot use its
+// replace/insert tools. Async is the normal path (asyncByDefault is true); refuse the explicit
+// foreground form before it fails at launch.
+export function checkForegroundWorker(input: Record<string, unknown>): string | undefined {
+  if (input.action !== undefined || input.async !== false) return undefined
+  if (input.agent !== 'worker') return undefined
+  return 'subagent worker cannot run in the foreground: foreground children do not load the parent extensions and lack replace/insert. ' +
+    'Use async: true (or omit async) and consume the result through subagent updates. Nothing started → resend the call.'
+}
+
+// Reject acceptance keys the installed pi-subagents would reject after dispatch. This catches
+// the common `checks`/`scope` mistakes at the call site instead of spending a run.
+export function checkAcceptanceOptions(input: Record<string, unknown>): string | undefined {
+  const candidates: unknown[] = [input.acceptance, (input.options as Record<string, unknown> | undefined)?.acceptance]
+  for (const value of candidates) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) continue
+    for (const key of Object.keys(value)) {
+      if (!ACCEPTANCE_KEYS.has(key)) {
+        return `subagent: \`acceptance.${key}\` is not supported. Use level/reason/criteria/evidence/verify/review/report/stopRules/preserveStagedIndex. Nothing started → resend the call.`
+      }
+    }
+  }
+  return undefined
 }
 
 export function isRealPrompt(source: InputEvent['source']): boolean {
@@ -205,6 +237,18 @@ export function isAllowedGatePath(raw: unknown, access: 'read' | 'write', opts: 
   return false
 }
 
+// Remember the last lead note the Lead read or wrote. Anchored edits may omit the path and
+// default to this file; writes outside the Lead root remain impossible.
+function rememberLeadFile(state: GateState, raw: unknown, opts: GateOptions, readFallbacks: boolean): void {
+  if (typeof raw !== 'string' || !raw.trim()) return
+  if (!isAllowedGatePath(raw, 'write', opts)) return
+  const path = resolveToolPath(raw, opts.cwd, opts.home, readFallbacks)
+  if (!path) return
+  try {
+    if (statSync(path).isFile()) state.leadPath = path
+  } catch { /* a missing or unreadable file is not a write target */ }
+}
+
 function blockCall(tool: string, why: string): GateDecision {
   return {
     allow: false,
@@ -222,15 +266,22 @@ export function decideGateCall(tool: string, input: Record<string, unknown>, sta
   if (Object.hasOwn(input, 'then_run')) return blockCall(tool, 'Give the build or test to a worker. No `then_run`.')
   if (GATE_EXEMPT.has(tool)) return { allow: true, debit: 0, reason: undefined }
   if (READ_TOOLS.has(tool)) {
-    if (isAllowedGatePath(input.path, 'read', opts, tool === 'read')) return { allow: true, debit: 0, reason: undefined }
+    if (isAllowedGatePath(input.path, 'read', opts, tool === 'read')) {
+      rememberLeadFile(state, input.path, opts, tool === 'read')
+      return { allow: true, debit: 0, reason: undefined }
+    }
     if (state.readsUsed < opts.readBudget) return { allow: true, debit: 1, reason: undefined }
     return blockCall(tool, 'read budget spent → only paths in permitted roots now.')
   }
   if (WRITE_TOOLS.has(tool)) {
     if (typeof input.path !== 'string' || !input.path.trim()) {
-      return blockCall(tool, 'LEAD_PATH_REQUIRED: pass the explicit path under `~/.pi/agent/lead/`; for anchored edits, read that file and use the fresh anchors, not headings.')
+      if (PATHLESS_LEAD_EDIT_TOOLS.has(tool) && state.leadPath) input.path = state.leadPath
+      else return blockCall(tool, 'LEAD_PATH_REQUIRED: pass the explicit path under `~/.pi/agent/lead/`; for anchored edits, read that file and use the fresh anchors, not headings. Editing the lead note you last read may omit the path.')
     }
-    if (isAllowedGatePath(input.path, 'write', opts)) return { allow: true, debit: 0, reason: undefined }
+    if (isAllowedGatePath(input.path, 'write', opts)) {
+      rememberLeadFile(state, input.path, opts, false)
+      return { allow: true, debit: 0, reason: undefined }
+    }
     return blockCall(tool, 'Writes only under `~/.pi/agent/lead/`.')
   }
   return blockCall(tool, 'Lead gate: tool not allowed.')
@@ -422,8 +473,8 @@ function nudgeActive(ctx: ExtensionContext): boolean {
 export default function (pi: ExtensionAPI) {
   const enabled = process.env.PI_LEAD_GATE !== '0' && process.env.PI_SUBAGENT_CHILD !== '1'
   const gate: GateState = { mode: enabled ? 'gated' : 'off', readsUsed: 0 }
-  const configuredBudget = Number(process.env.PI_LEAD_GATE_READS?.trim() || 3)
-  const readBudget = Number.isSafeInteger(configuredBudget) && configuredBudget >= 0 ? configuredBudget : 3
+  const configuredBudget = Number(process.env.PI_LEAD_GATE_READS?.trim() || DEFAULT_READ_BUDGET)
+  const readBudget = Number.isSafeInteger(configuredBudget) && configuredBudget >= 0 ? configuredBudget : DEFAULT_READ_BUDGET
   const home = homedir()
   const agentDir = join(home, '.pi', 'agent')
   const roots: GateRoots = {
@@ -516,6 +567,7 @@ export default function (pi: ExtensionAPI) {
     resetNotes()
     band = -1
     gate.readsUsed = 0
+    gate.leadPath = undefined
     gate.mode = enabled ? 'gated' : 'off'
     clearRunInput()
     syncLeadTools()
@@ -577,7 +629,8 @@ export default function (pi: ExtensionAPI) {
     harnessCalls.delete(event.toolCallId)
     // Applies with the gate off and in children too: any caller can misname the deadline.
     if (event.toolName === 'subagent') {
-      const why = checkSubagentDeadline((event.input ?? {}) as Record<string, unknown>)
+      const input = (event.input ?? {}) as Record<string, unknown>
+      const why = checkSubagentDeadline(input) || checkForegroundWorker(input) || checkAcceptanceOptions(input)
       if (why) return { block: true, reason: why }
     }
     if (!gateApplies(gate.mode)) return
