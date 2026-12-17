@@ -828,3 +828,129 @@ test('session shutdown clears the run marker and ledger', async (t) => {
   assert.equal(existsSync(runContext.markerPath(agent, 'sess1')), false)
   assert.equal(existsSync(runContext.ledgerPath(agent, 'sess1')), false)
 })
+
+// ---------------------------------------------------------------------------
+// Loop guards (2026-12-16: a finished run looped 133 times on "Continue from ## Next action")
+// ---------------------------------------------------------------------------
+
+async function settleRun(h, text, { tools = 0 } = {}) {
+  await h.emit('agent_start')
+  for (let i = 0; i < tools; i++) {
+    const id = `tc${Math.random().toString(36).slice(2)}`
+    await h.emit('tool_call', { toolName: 'read', toolCallId: id, input: { path: join(h.cwd, 'README.md') } })
+    await h.emit('tool_result', { toolName: 'read', toolCallId: id, isError: false, content: [{ type: 'text', text: 'ok' }] })
+  }
+  await h.emit('turn_end')
+  await h.emit('agent_end', { messages: [{ role: 'assistant', content: [{ type: 'text', text }], stopReason: 'stop' }] })
+  await h.emit('agent_settled')
+}
+
+test('toolchainPath adds existing user toolchain dirs once, ahead of the inherited PATH', () => {
+  const home = '/h'
+  const exists = (p) => p === '/h/.cargo/bin' || p === '/h/.local/bin'
+  assert.equal(mod.toolchainPath('/usr/bin', home, exists), '/h/.cargo/bin:/h/.local/bin:/usr/bin')
+  assert.equal(mod.toolchainPath('/h/.cargo/bin:/usr/bin', home, exists), '/h/.local/bin:/h/.cargo/bin:/usr/bin')
+})
+
+test('stripHarnessSections ignores Decisions, Held and Auto run but keeps the rest', () => {
+  const a = taskMarkdown()
+  const b = a.replace('## Decisions\n', '## Decisions\n- ask/offer detected (ask): continued\n').replace('## Held\n', '## Held\n- git push\n')
+  assert.equal(mod.stripHarnessSections(a), mod.stripHarnessSections(b))
+  assert.notEqual(mod.stripHarnessSections(a), mod.stripHarnessSections(a.replace('make DONE.txt', 'other')))
+})
+
+test('a done-check that exits 127 gets one fix prompt, then the run stops as needs-you', async (t) => {
+  const h = setup(t, { repo: true })
+  const st = await h.start('fix bug')
+  writeFileSync(st.taskFile, taskMarkdown('```\nno-such-tool-zz9 --check\n```'))
+  await settleRun(h, 'Working.', { tools: 1 })
+  assert.equal(mod._stateForTests().phase, 'working')
+  assert.match(h.sent.at(-1).text, /exit 127, command not found/)
+  await settleRun(h, 'Fixed it.', { tools: 1 })
+  assert.equal(mod._stateForTests().phase, 'off')
+  assert.match(readFileSync(st.taskFile, 'utf8'), /Outcome: \*\*needs you\*\*/)
+})
+
+test('AUTO-STOP in the reply ends the run as needs-you', async (t) => {
+  const h = setup(t, { repo: true })
+  const st = await h.start('fix bug')
+  writeFileSync(st.taskFile, taskMarkdown())
+  const before = h.sent.length
+  await settleRun(h, 'AUTO-STOP: done-when passes in my shell but auto mode keeps prompting')
+  assert.equal(mod._stateForTests().phase, 'off')
+  assert.equal(h.sent.length, before)
+  const task = readFileSync(st.taskFile, 'utf8')
+  assert.match(task, /Outcome: \*\*needs you\*\*/)
+  assert.match(task, /keeps prompting/)
+})
+
+test('three tool-less runs with the same reply stop the loop; a tool call resets the count', async (t) => {
+  const h = setup(t, { repo: true })
+  const st = await h.start('fix bug')
+  writeFileSync(st.taskFile, taskMarkdown())
+  await settleRun(h, 'No-op: Next action = DONE (HEAD af2b8ba). Stop.')
+  await settleRun(h, 'No-op: Next action = DONE (HEAD af2b8ba). Stop.')
+  await settleRun(h, 'Working.', { tools: 1 })
+  await settleRun(h, 'No-op: Next action = DONE (HEAD 1234567). Stop.')
+  await settleRun(h, 'No-op: Next action = DONE (HEAD 7654321). Stop.')
+  assert.equal(mod._stateForTests().phase, 'working')
+  await settleRun(h, 'No-op: Next action = DONE (HEAD 0000000). Stop.')
+  assert.equal(mod._stateForTests().phase, 'off')
+  assert.match(readFileSync(st.taskFile, 'utf8'), /no tool calls and the same reply/)
+})
+
+test('five tool-less runs in a row stop the loop even when the replies differ', async (t) => {
+  const h = setup(t, { repo: true })
+  const st = await h.start('fix bug')
+  writeFileSync(st.taskFile, taskMarkdown())
+  for (const w of ['alpha', 'beta', 'gamma', 'delta']) await settleRun(h, `Thinking about ${w}.`)
+  assert.equal(mod._stateForTests().phase, 'working')
+  await settleRun(h, 'Thinking about epsilon.')
+  assert.equal(mod._stateForTests().phase, 'off')
+  assert.match(readFileSync(st.taskFile, 'utf8'), /5 runs in a row with no tool calls/)
+})
+
+test('six continue prompts within a minute stop the loop', async (t) => {
+  const h = setup(t, { repo: true })
+  const st = await h.start('fix bug')
+  writeFileSync(st.taskFile, taskMarkdown())
+  for (let i = 0; i < 6; i++) await settleRun(h, `step ${i}`, { tools: 1 })
+  assert.equal(mod._stateForTests().phase, 'working')
+  await settleRun(h, 'step 6', { tools: 1 })
+  assert.equal(mod._stateForTests().phase, 'off')
+  assert.match(readFileSync(st.taskFile, 'utf8'), /continue prompts in 60 s/)
+})
+
+test('PI_AUTO_MAX_CONTINUES caps the number of continue prompts', async (t) => {
+  const prev = process.env.PI_AUTO_MAX_CONTINUES
+  process.env.PI_AUTO_MAX_CONTINUES = '2'
+  t.after(() => {
+    if (prev === undefined) delete process.env.PI_AUTO_MAX_CONTINUES
+    else process.env.PI_AUTO_MAX_CONTINUES = prev
+  })
+  const h = setup(t, { repo: true })
+  const st = await h.start('fix bug')
+  writeFileSync(st.taskFile, taskMarkdown())
+  await settleRun(h, 'a', { tools: 1 })
+  await settleRun(h, 'b', { tools: 1 })
+  assert.equal(mod._stateForTests().phase, 'working')
+  await settleRun(h, 'c', { tools: 1 })
+  assert.equal(mod._stateForTests().phase, 'off')
+  assert.match(readFileSync(st.taskFile, 'utf8'), /continue-prompt cap reached/)
+})
+
+test('harness decision logging alone does not count as progress', async (t) => {
+  const prev = process.env.PI_AUTO_STUCK_MS
+  process.env.PI_AUTO_STUCK_MS = '1'
+  t.after(() => {
+    if (prev === undefined) delete process.env.PI_AUTO_STUCK_MS
+    else process.env.PI_AUTO_STUCK_MS = prev
+  })
+  const h = setup(t, { repo: true })
+  const st = await h.start('fix bug')
+  writeFileSync(st.taskFile, taskMarkdown())
+  await settleRun(h, 'Should I continue?', { tools: 1 })
+  await new Promise((r) => setTimeout(r, 5))
+  await settleRun(h, 'Should I go on?', { tools: 1 })
+  assert.equal(mod._stateForTests().phase, 'stepback-requested')
+})

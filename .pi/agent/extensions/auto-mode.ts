@@ -72,6 +72,14 @@ const STUCK_NO_PROGRESS_MS = 90 * 60 * 1000
 const STUCK_ERROR_COUNT = 3
 const STUCK_APPROACH_COUNT = 3
 const ASYNC_LAUNCH_STALE_MS = 2 * 60 * 60 * 1000
+// Loop guards (see SETUP.md "Auto mode loop guards").
+const NOOP_REPEAT_LIMIT = 3 // tool-less runs in a row with the same (or empty) reply
+const NOOP_HARD_LIMIT = 5 // tool-less runs in a row, any reply
+const RAPID_WINDOW_MS = 60 * 1000
+const RAPID_SEND_LIMIT = 6 // continue prompts inside RAPID_WINDOW_MS
+const DEFAULT_MAX_CONTINUES = 200
+const BROKEN_CHECK_LIMIT = 2 // done-check exit 127 in a row
+const AUTO_STOP_RE = /^\s*AUTO-STOP:\s*(.+)$/m
 
 type Phase = 'off' | 'working' | 'stepback-requested' | 'finishing' | 'review-requested' | 'fixing'
 
@@ -136,6 +144,13 @@ interface AutoState {
   activeAsyncLaunches: number
   asyncLaunchIds: Record<string, boolean>
   lastAsyncLaunchAt: number
+  runToolCalls: number
+  noopRuns: number
+  noopRepeat: number
+  lastNoopText: string | undefined
+  continueSends: number[]
+  continueCount: number
+  brokenCheckRuns: number
 }
 
 function emptyState(): AutoState {
@@ -191,6 +206,13 @@ function emptyState(): AutoState {
     activeAsyncLaunches: 0,
     asyncLaunchIds: {},
     lastAsyncLaunchAt: 0,
+    runToolCalls: 0,
+    noopRuns: 0,
+    noopRepeat: 0,
+    lastNoopText: undefined,
+    continueSends: [],
+    continueCount: 0,
+    brokenCheckRuns: 0,
   }
 }
 
@@ -689,6 +711,23 @@ function syncDoneCheck(): DoneCheckSpec | undefined {
   return spec
 }
 
+// The extension runs inside whatever launched pi (pi-web, a desktop launcher),
+// whose PATH can lack user toolchains even under bash -l. A done-check that
+// passes in the agent's own shell must also pass here, so add the usual
+// per-user toolchain dirs that exist.
+export function toolchainPath(basePath: string, home: string, exists: (p: string) => boolean = existsSync): string {
+  const have = new Set(String(basePath || '').split(':').filter(Boolean))
+  const extra = ['.cargo/bin', '.local/bin', 'bin', 'go/bin', '.bun/bin', '.deno/bin', '.npm-global/bin']
+    .map((d) => join(home, d))
+    .concat(['/usr/local/go/bin'])
+    .filter((d) => !have.has(d) && exists(d))
+  return [...extra, ...(basePath ? [basePath] : [])].join(':')
+}
+
+function checkEnv(): NodeJS.ProcessEnv {
+  return { ...process.env, PATH: toolchainPath(process.env.PATH || '', homeDir()) }
+}
+
 async function runShell(command: string, cwd: string, timeoutMs = DEFAULT_READ_TIMEOUT_MS): Promise<{ ok: boolean; code: number | null; stdout: string; stderr: string; timedOut?: boolean }> {
   const { spawn } = await import('node:child_process')
   return new Promise((resolvePromise) => {
@@ -697,7 +736,7 @@ async function runShell(command: string, cwd: string, timeoutMs = DEFAULT_READ_T
     let done = false
     let child: any
     try {
-      child = spawn('bash', ['-lc', command], { cwd, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
+      child = spawn('bash', ['-lc', command], { cwd, env: checkEnv(), stdio: ['ignore', 'pipe', 'pipe'] })
     } catch (e) {
       resolvePromise({ ok: false, code: null, stdout: '', stderr: String(e) })
       return
@@ -812,7 +851,7 @@ function projectTestQaBlock(command: string, root: string): { block: QaCommandBl
   return undefined
 }
 
-async function runDoneCheck(spec: DoneCheckSpec, opts: { baseCwd: string; cwdOverride?: string; pathMap?: (p: string) => string }): Promise<{ ok: boolean; detail: string }> {
+async function runDoneCheck(spec: DoneCheckSpec, opts: { baseCwd: string; cwdOverride?: string; pathMap?: (p: string) => string }): Promise<{ ok: boolean; detail: string; broken?: boolean }> {
   if (spec.kind === 'command') {
     const base = opts.pathMap && spec.cwd ? opts.pathMap(resolve(opts.baseCwd, spec.cwd)) : opts.cwdOverride || (spec.cwd ? resolve(opts.baseCwd, spec.cwd) : opts.baseCwd)
     const block = qaCommandBlock(spec.command, base)
@@ -822,7 +861,8 @@ async function runDoneCheck(spec: DoneCheckSpec, opts: { baseCwd: string; cwdOve
     }
     const r = await runShell(spec.command, base)
     const tail = (r.stderr || r.stdout || '').trim().replace(/\s+/g, ' ').slice(-400)
-    return { ok: r.ok, detail: `exit ${r.code ?? 'timeout/' + (r.timedOut ? 'timeout' : 'error')}: ${spec.command}${tail ? ` — ${tail}` : ''}` }
+    // 127 = command not found: the check cannot run here, so it can never pass.
+    return { ok: r.ok, detail: `exit ${r.code ?? 'timeout/' + (r.timedOut ? 'timeout' : 'error')}: ${spec.command}${tail ? ` — ${tail}` : ''}`, ...(r.code === 127 ? { broken: true } : {}) }
   }
   const raw = spec.path.startsWith('~') ? join(homeDir(), spec.path.slice(1)) : resolve(opts.baseCwd, spec.path)
   const target = opts.pathMap ? opts.pathMap(raw) : raw
@@ -842,10 +882,14 @@ function repoForSnapshot(ctx: ExtensionContext): RepoRef | undefined {
 function projectSignature(ctx: ExtensionContext, done?: boolean): string {
   const parts: string[] = []
   const taskText = readTask() || ''
-  parts.push(`task:${hashText(taskText)}`)
+  // The harness itself appends to ## Decisions / ## Held (and writes ## Auto run);
+  // those writes must not count as progress or a loop resets its own stuck timer.
+  parts.push(`task:${hashText(stripHarnessSections(taskText))}`)
+  const taskName = basename(S.taskFile)
   try {
     const entries = readdirSync(leadDir()).sort()
     for (const name of entries) {
+      if (name === taskName) continue
       try {
         const st = statSync(join(leadDir(), name))
         parts.push(`lead:${name}:${st.size}:${Math.floor(st.mtimeMs)}`)
@@ -864,6 +908,17 @@ function projectSignature(ctx: ExtensionContext, done?: boolean): string {
   } catch {}
   if (done !== undefined) parts.push(`done:${done}`)
   return parts.join('|')
+}
+
+export function stripHarnessSections(text: string): string {
+  const out: string[] = []
+  let skip = false
+  for (const line of String(text || '').split('\n')) {
+    const m = line.match(/^##\s+(.*?)\s*$/)
+    if (m) skip = /^(decisions|held|auto run)\b/i.test(m[1])
+    if (!skip) out.push(line)
+  }
+  return out.join('\n')
 }
 
 function hashText(text: string): string {
@@ -1624,6 +1679,54 @@ function checkStuckProgress(ctx: ExtensionContext, done: boolean): void {
   }
 }
 
+function normalizeReply(text: string): string {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[0-9a-f]{7,}/g, '#')
+    .replace(/\d+/g, '#')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 400)
+}
+
+function maxContinues(): number {
+  const n = Number(process.env.PI_AUTO_MAX_CONTINUES)
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : DEFAULT_MAX_CONTINUES
+}
+
+// Decides, at the end of a work-phase run, whether the continue loop should end.
+// Returns the reason to stop, or undefined to keep going.
+function loopGuard(text: string): string | undefined {
+  const stop = text.match(AUTO_STOP_RE)
+  if (stop) return `the lead asked to stop: ${stop[1].trim().slice(0, 300)}`
+  if (S.runToolCalls === 0) {
+    const norm = normalizeReply(text)
+    const same = S.noopRuns > 0 && (norm === '' || norm === S.lastNoopText)
+    S.noopRuns++
+    S.noopRepeat = same ? S.noopRepeat + 1 : 1
+    S.lastNoopText = norm
+    if (S.noopRepeat >= NOOP_REPEAT_LIMIT) return `${S.noopRepeat} runs in a row with no tool calls and the same reply`
+    if (S.noopRuns >= NOOP_HARD_LIMIT) return `${S.noopRuns} runs in a row with no tool calls`
+  } else {
+    S.noopRuns = 0
+    S.noopRepeat = 0
+    S.lastNoopText = undefined
+  }
+  const t = now()
+  const recent = S.continueSends.filter((x) => t - x < RAPID_WINDOW_MS)
+  if (recent.length >= RAPID_SEND_LIMIT) return `${recent.length} continue prompts in ${Math.round(RAPID_WINDOW_MS / 1000)} s`
+  if (S.continueCount >= maxContinues()) return `continue-prompt cap reached (${S.continueCount}; PI_AUTO_MAX_CONTINUES)`
+  return undefined
+}
+
+function sendAutoContinue(pi: ExtensionAPI, ctx: ExtensionContext, text: string): void {
+  const t = now()
+  S.continueSends = S.continueSends.filter((x) => t - x < RAPID_WINDOW_MS)
+  S.continueSends.push(t)
+  S.continueCount++
+  sendAutoMessage(pi, ctx, text)
+}
+
 function oraclePromptText(reason: string): string {
   return `Auto mode stuck signal: ${reason}. Step back once.
 
@@ -1740,13 +1843,15 @@ Suspended for this auto run (from AGENTS.md / APPEND_SYSTEM.md):
 - "Before editing operator prompts or harness configuration ... ask before applying" — the user's exact-diff approval step is replaced by the run's own decision and final review.
 Still in force: never disclose secrets, do not overwrite or stage unrelated work, the existing guards (desktop-input-guard, local-gpu-guard), and the harness lead gate's automated replay and quality-reviewer checks (only the user's exact-diff approval is replaced).
 Held actions (git push, publishing and MCP send/share tools) are blocked by the extension; record the exact command under ## Held and continue.
-Keep ## Next action as the last section of the task file and update it as you go.`
+Keep ## Next action as the last section of the task file and update it as you go.
+If you believe the task is finished (or cannot go further without the user) but auto mode keeps prompting you, the extension's own done-check is not passing. Do not reply "no-op" or "stop" again: reply with one line, exactly \`AUTO-STOP: <why>\`, and nothing else. That ends the run and hands it to the user.`
     return { systemPrompt: `${event.systemPrompt || ''}${addendum}` }
   })
 
   pi.on('agent_start', () => {
     if (S.phase === 'off') return
     S.sentForRun = false
+    S.runToolCalls = 0
   })
 
   pi.on('turn_start', () => {
@@ -1866,6 +1971,7 @@ Keep ## Next action as the last section of the task file and update it as you go
   // Track tool call inputs for failure signatures; registered before other handlers
   // is not required because this is only a Map update and agent_end handles state.
   pi.on('tool_call', (event: any) => {
+    if (S.phase !== 'off' && !S.guardOnly) S.runToolCalls++
     if (S.phase === 'off') return undefined
     S.pendingTools[event.toolCallId] = { toolName: String(event.toolName || ''), input: event.input }
     return undefined
@@ -2000,10 +2106,23 @@ Keep ## Next action as the last section of the task file and update it as you go
     // Done-check.
     const spec = syncDoneCheck()
     let doneOk = false
+    let brokenDetail: string | undefined
     if (spec) {
       const res = await runDoneCheck(spec, { baseCwd: ctx.cwd || homeDir() })
       doneOk = res.ok
+      if (res.broken) brokenDetail = res.detail
     }
+    if (brokenDetail) {
+      S.brokenCheckRuns++
+      if (S.brokenCheckRuns >= BROKEN_CHECK_LIMIT) {
+        logDecision(`done-check cannot run in the extension (command not found) ${S.brokenCheckRuns} times; stopped`)
+        finishRun(ctx, 'needs you', `done-check cannot run in the extension's shell (exit 127, command not found): ${brokenDetail.slice(0, 300)}`)
+        return
+      }
+      sendAutoContinue(pi, ctx, `Auto mode: the done-check in ${S.taskFile} cannot run in the extension's shell — exit 127, command not found (${brokenDetail.slice(0, 300)}). Its PATH may differ from yours: use absolute paths to tools, then continue.`)
+      return
+    }
+    S.brokenCheckRuns = 0
     checkStuckProgress(ctx, doneOk)
     if (doneOk) {
       await runFinishingQa(pi, ctx, 'done-check')
@@ -2026,12 +2145,18 @@ Keep ## Next action as the last section of the task file and update it as you go
     }
 
     const text = S.lastAssistantText || ''
+    const loopStop = loopGuard(text)
+    if (loopStop) {
+      logDecision(`loop guard: ${loopStop}; stopped`)
+      finishRun(ctx, 'needs you', loopStop)
+      return
+    }
     const det = detect(text)
     if (isAskOrOffer(det)) {
-      logDecision(`ask/offer detected (${det.verdict}): continued with "decide yourself"`)
-      sendAutoMessage(pi, ctx, 'Auto mode: decide yourself, log the decision, continue.')
+      logDecisionOnce(`ask/offer detected (${det.verdict}): continued with "decide yourself"`)
+      sendAutoContinue(pi, ctx, 'Auto mode: decide yourself, log the decision, continue.')
     } else {
-      sendAutoMessage(pi, ctx, `Continue from ## Next action in lead/${S.taskSlug}.md.`)
+      sendAutoContinue(pi, ctx, `Continue from ## Next action in lead/${S.taskSlug}.md.`)
     }
   })
 
