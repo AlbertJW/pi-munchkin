@@ -294,7 +294,9 @@ reviewer into `model-modes.json`.
 
 Plan-limit failover (`model-prefs.json` `failover`, used by `extensions/model-picker.ts`): when a provider's plan runs
 out, its work moves to the other plan until the reset (claude-bridge → `openai-codex/gpt-6.2-sol`, openai-codex →
-`claude-bridge/claude-opus-5-5`), then switches back.
+`claude-bridge/claude-opus-5-5`), then switches back. Limits are recorded from main-session errors and from subagent
+launch results only; `status`/`interrupt`/`resume` results quote old runs' errors and are ignored, and those calls get no
+failover rewrite (2026-12-17: a status check on a dead worker put Claude on an 11-hour false cooldown).
 
 ## Retired models and prefix trace (2026-12-14)
 - Removed ISTA 27B (`ista-qwen38-27b-gsq-rco-iq3-xxs-65k-mtp`) and both Gemma 4 26B heretic profiles
@@ -382,7 +384,7 @@ The extension hashes the done-check. Later changes are allowed, logged in `## Au
 - Child/worker guards: background subagent sessions of an active auto run detect the parent session (`PI_SUBAGENT_PARENT_SESSION`) and its marker in `~/.pi/agent/auto-mode/runs/`, then run guard-only mode (held actions, self-preservation, protected paths, checkpoints, auto-trash, touched files). Their held actions, checkpoints and touched files go to a JSONL ledger that the parent merges into QA and the report; held events carry the child session id. When the parent finishes, stops or shuts down, it clears its marker and that run's ledger (a guard-only child never clears its parent's ledger).
 - Checkpoints: before the first write in each turn, every git repo the turn touches is snapshotted to `refs/auto/<session>/<n>` through a temporary `GIT_INDEX_FILE` (`read-tree HEAD` or `read-tree --empty` for an unborn HEAD, add changed + untracked or explicit write paths, `write-tree`, `commit-tree`, `update-ref`). The working tree and real index are untouched. On harness-git ($HOME work tree) only tracked changes and the files being written are added — never `add -A`.
 - Auto-trash: before a write/replace/insert, or a bash `rm`/`mv`/`cp`/redirect/`tee`/`sed -i`, a file outside git or untracked is copied to `~/.pi/agent/auto-trash/<session>/<its absolute path>`. Tracked files are recoverable from git/checkpoints.
-- Subagent calls are pinned for the run: `/local` and `/mac` pin every target to the session model (same logic as `model-modes.ts`); cloud sessions pin every target to the `subagents` mapping snapshotted at `/auto` start.
+- Subagent calls are pinned for the run: `/local` and `/mac` pin every target to the session model (same logic as `model-modes.ts`); cloud sessions fill the `subagents` mapping snapshotted at `/auto` start into targets that name no model, and keep a model the call names (the Lead's explicit choice or model-picker's plan-limit failover).
 
 **Finishing (always, whether done or stuck).**
 1. The extension runs the done-check in the working tree and in a clean detached git worktree at a snapshot of the final state (a temp index including changed and untracked files, with only touched harness files for harness-git; an unborn HEAD is snapshotted from an empty tree). When there is no git repo it runs the same check twice and says so. A done-check command with no `cwd` runs once in each place, not twice in the clean worktree.

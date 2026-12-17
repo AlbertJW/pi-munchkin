@@ -954,3 +954,19 @@ test('harness decision logging alone does not count as progress', async (t) => {
   await settleRun(h, 'Should I go on?', { tools: 1 })
   assert.equal(mod._stateForTests().phase, 'stepback-requested')
 })
+
+test('cloud pinning fills the snapshot mapping only where the call names no model', () => {
+  const mapping = { defaultModel: 'openai-codex/gpt-6.2-sol', agentOverrides: { scout: { model: 'claude-bridge/claude-sonnet-5-5' } } }
+  const explicit = { agent: 'worker', task: 't', model: 'claude-bridge/claude-sonnet-5-5' }
+  mod.pinTargetsToMapping(explicit, mapping)
+  assert.equal(explicit.model, 'claude-bridge/claude-sonnet-5-5')
+  const unset = { agent: 'worker', task: 't' }
+  mod.pinTargetsToMapping(unset, mapping)
+  assert.equal(unset.model, 'openai-codex/gpt-6.2-sol')
+  const thinkingOnly = { agent: 'scout', task: 't', model: ':high' }
+  mod.pinTargetsToMapping(thinkingOnly, mapping)
+  assert.equal(thinkingOnly.model, 'claude-bridge/claude-sonnet-5-5:high')
+  const parallel = { tasks: [{ agent: 'worker', task: 'a', model: 'macbook/qwen4' }, { agent: 'scout', task: 'b' }] }
+  mod.pinTargetsToMapping(parallel, mapping)
+  assert.deepEqual(parallel.tasks.map((t) => t.model), ['macbook/qwen4', 'claude-bridge/claude-sonnet-5-5'])
+})

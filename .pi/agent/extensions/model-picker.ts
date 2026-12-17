@@ -134,6 +134,12 @@ function providerCooling(provider) {
   for (const [ref, t] of Object.entries(loadCooldown())) if (providerOf(ref) === provider && t > until) until = t
   return until || undefined
 }
+// A subagent call that controls an existing run instead of starting one.
+export function isControlCall(input) {
+  if (!input || typeof input !== 'object') return false
+  const action = input.action ?? input.options?.action ?? input.args?.action
+  return typeof action === 'string' && action !== '' && !input.agent && !Array.isArray(input.tasks) && !Array.isArray(input.chain)
+}
 // Which plan an error text belongs to, when the text says so.
 function limitProvider(text) {
   if (!PLAN_LIMIT.test(text) && !AUTH_LIMIT.test(text)) return undefined
@@ -417,6 +423,7 @@ export default function (pi) {
 
   pi.on('tool_call', async (event, ctx) => {
     if (event.toolName !== 'subagent' || !event.input) return undefined
+    if (isControlCall(event.input)) return undefined // status, interrupt, resume ... start no run
     const prefs = loadPrefs()
     const agents = new Set(prefs.reviewerAgents || [])
     const leadPilot = leadPilotActive()
@@ -469,7 +476,9 @@ export default function (pi) {
   pi.on('tool_result', async (event) => {
     if (event.toolName !== 'subagent') return undefined
     const text = (event.content || []).map((c) => (c.type === 'text' ? c.text : '')).join('\n')
-    const p = limitProvider(text)
+    // A status/interrupt/resume result can quote an old run's limit error ("resets 9:30pm" read
+    // the next day put Claude on cooldown for 11 h, 2026-12-17); only launches report fresh limits.
+    const p = isControlCall(event.input) ? undefined : limitProvider(text)
     if (p && !providerCooling(p)) markFailed(`${p}/*`, text)
     const note = routed.get(event.toolCallId)
     routed.delete(event.toolCallId)

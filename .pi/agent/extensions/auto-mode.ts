@@ -624,7 +624,11 @@ function collectAgentRoles(input: any, out = new Set<string>()): Set<string> {
   return out
 }
 
-function pinTargetsToMapping(input: any, mapping: any): number {
+// Cloud runs: fill the subagent mapping snapshotted at /auto start into targets that name no
+// model, so another session's /local or /cloud cannot retarget this run mid-way. A model the
+// call names (the lead's explicit choice, or model-picker's plan-limit failover) is kept:
+// overwriting it sent every worker back to a plan that was at its limit (2026-12-17).
+export function pinTargetsToMapping(input: any, mapping: any): number {
   if (!input || typeof input !== 'object' || input.action) return 0
   const map = mapping || {}
   const overrides = map.agentOverrides || {}
@@ -642,6 +646,7 @@ function pinTargetsToMapping(input: any, mapping: any): number {
   }
   let pinned = 0
   for (const t of targets) {
+    if (typeof t.model === 'string' && t.model.trim() && !t.model.trim().startsWith(':')) continue
     const role = typeof t.agent === 'string' ? t.agent : ''
     const roleModel = role && overrides[role] && typeof overrides[role].model === 'string' ? overrides[role].model : undefined
     const model = roleModel || defaults
