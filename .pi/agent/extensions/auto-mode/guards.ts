@@ -565,6 +565,30 @@ export function heldAction(commandOrTool: string, opts: { toolName?: string } = 
 // Git repo discovery + checkpoints
 // ---------------------------------------------------------------------------
 
+// Harness config roots whose untracked files still belong to $HOME/.harness-config.git. A normal
+// project directory under $HOME (for example ~/projects/foo with no .git of its own) must not be
+// reported as the harness repo: checkpoints, diffs and clean worktrees would otherwise use the
+// harness tree instead of the project.
+const HARNESS_CONFIG_DIRS = new Set(['.pi', '.agents', '.config', '.local', '.pi-lens'])
+
+function isHarnessConfigPath(start: string, home: string, harnessGit: string): boolean {
+  if (start === home) return true
+  const rel = relative(home, start)
+  if (!rel || rel.startsWith('..') || isAbsolute(rel)) return false
+  if (HARNESS_CONFIG_DIRS.has(rel.split(sep)[0])) return true
+  // Files harness-git tracks explicitly outside those roots (for example README.md or an LLM doc).
+  try {
+    const tracked = git(
+      { root: home, workTree: home, gitDir: harnessGit, harness: true },
+      ['ls-tree', '-r', '--name-only', 'HEAD'],
+    ).split('\n').filter(Boolean)
+    const relPosix = rel.split(sep).join('/')
+    return tracked.some((p) => p === relPosix || p.startsWith(relPosix + '/'))
+  } catch {
+    return false
+  }
+}
+
 export function findRepo(fileOrDir: string, opts: { home?: string; harness?: boolean } = {}): RepoRef | undefined {
   const home = resolve(opts.home || process.env.HOME || '')
   let cur = resolve(fileOrDir)
@@ -593,7 +617,7 @@ export function findRepo(fileOrDir: string, opts: { home?: string; harness?: boo
   }
   // Harness git lives in $HOME/.harness-config.git with work tree $HOME.
   const harnessGit = join(home, '.harness-config.git')
-  if (existsSync(harnessGit) && (start === home || start.startsWith(home + sep))) {
+  if (existsSync(harnessGit) && isHarnessConfigPath(start, home, harnessGit)) {
     return { root: home, workTree: home, gitDir: harnessGit, harness: true }
   }
   return undefined

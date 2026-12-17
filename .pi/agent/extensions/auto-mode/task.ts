@@ -93,7 +93,12 @@ export function parseDoneCheck(section: string): DoneCheckSpec | undefined {
   if (blockFile) return { kind: 'file', path: blockFile[1].trim(), content: blockFile[2] }
   if (existsFile) return { kind: 'file', path: existsFile[1].trim(), content: '' }
   if (fence) {
-    const command = fence[1].trim()
+    // A cwd/workdir line may be written before the fence or as the first line inside it. It is a
+    // directive for the extension, not part of the shell command; strip it from the command.
+    const command = fence[1]
+      .trim()
+      .replace(/^(?:\s*(?:cwd|workdir|directory)\s*:\s*[^\n]*(?:\r?\n|$))+/i, '')
+      .trim()
     if (command) {
       const cwd = parseCommandCwd(body)
       return cwd ? { kind: 'command', command, cwd } : { kind: 'command', command }

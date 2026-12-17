@@ -287,6 +287,48 @@ export function decideGateCall(tool: string, input: Record<string, unknown>, sta
   return blockCall(tool, 'Lead gate: tool not allowed.')
 }
 
+// The gate refuses every write/edit call that carries SoL-Pi's fused then_run field. Offer the
+// gated Lead tools without that field so the model is not invited to make a call that can never
+// run (and does not hit the schema's string-vs-object error before the gate can answer). Direct
+// runs keep then_run.
+export function stripThenRunForGatedLead(payload: unknown): void {
+  const tools = (payload as { tools?: unknown } | null)?.tools
+  if (!Array.isArray(tools)) return
+  for (const tool of tools) {
+    if (!tool || typeof tool !== 'object') continue
+    const t = tool as { name?: string; parameters?: any; function?: { name?: string; parameters?: any } }
+    const name = t.function?.name ?? t.name
+    if (name !== 'write' && name !== 'edit') continue
+    const parameters = t.function?.parameters ?? t.parameters
+    if (!parameters || typeof parameters !== 'object') continue
+    if (parameters.properties && typeof parameters.properties === 'object') {
+      delete parameters.properties.then_run
+    }
+    if (Array.isArray(parameters.required)) {
+      parameters.required = parameters.required.filter((key: unknown) => key !== 'then_run')
+    }
+  }
+}
+
+// pi-hashline-edit-pro tells every caller to "Use ls to inspect directories", but the gated Lead's
+// tool set has no ls. Point it at what the Lead can actually do (subagent children keep the
+// original text because the gate does not run there).
+export function rewriteGatedReadError(content: any[]): any[] | undefined {
+  if (!Array.isArray(content)) return undefined
+  let changed = false
+  const next = content.map((block) => {
+    if (block && typeof block === 'object' && (block as { type?: string }).type === 'text') {
+      const text = (block as { text?: unknown }).text
+      if (typeof text === 'string' && text.includes('Use ls to inspect directories.')) {
+        changed = true
+        return { ...block, text: text.replace('Use ls to inspect directories.', 'Delegate a directory listing to a `scout` subagent (there is no ls tool in the lead tool set).') }
+      }
+    }
+    return block
+  })
+  return changed ? next : undefined
+}
+
 // Only this harness has an operator-owned check. HOME alone isn't a project identity.
 const HARNESS_ROOTS = new Set(['', 'extensions', 'bin', 'agents', 'profiles', 'prompts', 'skills', 'worktrees'])
 const REVIEW = { agent: 'quality-reviewer', required: true }
@@ -646,7 +688,22 @@ export default function (pi: ExtensionAPI) {
     if (event.toolName === 'subagent') return harnessDispatch(event.input, ctx, agentDir, call => harnessCalls.set(event.toolCallId, call))
   })
 
+  pi.on('before_provider_request', (event: any) => {
+    if (!enabled || !gateApplies(gate.mode)) return undefined
+    stripThenRunForGatedLead(event.payload)
+    return undefined
+  })
+
   pi.on('tool_result', (event, ctx) => {
+    if (gateApplies(gate.mode) && event.toolName === 'read' && event.isError) {
+      const rewritten = rewriteGatedReadError(event.content)
+      if (rewritten) {
+        return {
+          content: rewritten,
+          ...(event.structuredContent !== undefined ? { structuredContent: event.structuredContent } : {}),
+        }
+      }
+    }
     if (gateApplies(gate.mode) && event.toolName === 'subagent') {
       const call = harnessCalls.get(event.toolCallId)
       if (!call) return

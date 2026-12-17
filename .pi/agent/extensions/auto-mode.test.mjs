@@ -27,7 +27,12 @@ function makeRepo(dir) {
 function setup(t, opts = {}) {
   const home = mkdtempSync(join(tmpdir(), 'auto-main-'))
   t.after(() => rmSync(home, { recursive: true, force: true }))
-  const cwd = opts.repo ? makeRepo(join(home, 'proj')) : home
+  let cwd = home
+  if (opts.repo) cwd = makeRepo(join(home, 'proj'))
+  else if (opts.nongitProject) {
+    cwd = join(home, 'projects', 'proj')
+    mkdirSync(cwd, { recursive: true })
+  }
   const prevHome = process.env.HOME
   process.env.HOME = home
   t.after(() => {
@@ -791,6 +796,33 @@ test('an empty git repo can pass the clean-snapshot done-check', async (t) => {
   const qa = mod._stateForTests().qa
   assert.equal(qa.doneWorking.ok, true)
   assert.equal(qa.doneClean?.ok, true)
+})
+
+test('a non-git project under a harness home is not checked in the harness repo', async (t) => {
+  const h = setup(t, { nongitProject: true })
+  const gitDir = join(h.home, '.harness-config.git')
+  execFileSync('git', ['init', '--bare', gitDir], { stdio: 'pipe' })
+  const hg = (args) => execFileSync('git', [`--git-dir=${gitDir}`, `--work-tree=${h.home}`, ...args], { cwd: h.home, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' }).trim()
+  mkdirSync(join(h.home, '.pi/agent'), { recursive: true })
+  writeFileSync(join(h.home, '.pi/agent/settings.json'), '{}\n')
+  hg(['config', 'user.email', 't@t'])
+  hg(['config', 'user.name', 't'])
+  hg(['add', '.pi/agent/settings.json'])
+  hg(['commit', '-m', 'init'])
+  writeFileSync(join(h.home, '.pi/agent/settings.json'), '{"changed":true}\n')
+  writeFileSync(join(h.cwd, 'verify.js'), 'console.log("project check ran")\n')
+  const st = await h.start('fix bug')
+  writeFileSync(st.taskFile, taskMarkdown('```sh\ncwd: ' + h.cwd + '\nnode verify.js\n```'))
+  await h.emit('agent_start')
+  await h.emit('agent_end', { messages: [{ role: 'assistant', content: [{ type: 'text', text: 'Finished.' }], stopReason: 'stop' }] })
+  await h.emit('agent_settled')
+  const state = mod._stateForTests()
+  assert.ok(state.qa)
+  assert.equal(state.qa.doneWorking.ok, true)
+  assert.equal(state.qa.doneClean?.ok, true)
+  assert.match(state.qa.doneClean?.note || '', /no git repo/)
+  assert.doesNotMatch(state.qa.doneClean?.detail || '', /spawn bash ENOENT/)
+  assert.ok(!state.checkpoints.some((c) => c.repo === 'harness'))
 })
 
 test('the clean-snapshot done-check command runs once', async (t) => {

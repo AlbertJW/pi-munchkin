@@ -11,6 +11,13 @@ test('parse command done-check with cwd', () => {
   assert.deepEqual(spec, { kind: 'command', command: 'npm test', cwd: '/tmp/project' })
 })
 
+test('parse command done-check strips a cwd directive inside the fence', () => {
+  const spec = task.parseDoneCheck('```sh\ncwd: /tmp/project\nnpm test\n```')
+  assert.deepEqual(spec, { kind: 'command', command: 'npm test', cwd: '/tmp/project' })
+  const multi = task.parseDoneCheck('```\nworkdir: /tmp/two\ncwd: /tmp/three\nnode verify.js\n```')
+  assert.deepEqual(multi, { kind: 'command', command: 'node verify.js', cwd: '/tmp/two' })
+})
+
 test('parse file done-check single line', () => {
   const spec = task.parseDoneCheck('file: /tmp/out.txt must contain "hello world"')
   assert.deepEqual(spec, { kind: 'file', path: '/tmp/out.txt', content: 'hello world' })

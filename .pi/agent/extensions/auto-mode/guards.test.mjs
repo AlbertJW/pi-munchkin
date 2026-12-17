@@ -159,6 +159,35 @@ test('harness repo detection and snapshot never add unrelated untracked files', 
   }
 })
 
+test('a non-git project under home is not reported as the harness repo', (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'auto-project-'))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const gitDir = join(home, '.harness-config.git')
+  execFileSync('git', ['init', '--bare', gitDir], { stdio: 'pipe' })
+  const run = (args) => execFileSync('git', [`--git-dir=${gitDir}`, `--work-tree=${home}`, ...args], { cwd: home, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' }).trim()
+  mkdirSync(join(home, '.pi/agent'), { recursive: true })
+  writeFileSync(join(home, '.pi/agent/settings.json'), '{}\n')
+  writeFileSync(join(home, 'README.md'), '# harness\n')
+  run(['config', 'user.email', 't@t'])
+  run(['config', 'user.name', 't'])
+  run(['add', '.pi/agent/settings.json', 'README.md'])
+  run(['commit', '-m', 'init'])
+  const project = join(home, 'projects', 'proj')
+  mkdirSync(project, { recursive: true })
+  writeFileSync(join(project, 'README.md'), '# project\n')
+
+  assert.equal(g.findRepo(project, { home }), undefined)
+  assert.equal(g.findRepo(join(project, 'README.md'), { home }), undefined)
+  const harnessConfig = g.findRepo(join(home, '.pi/agent/settings.json'), { home })
+  assert.ok(harnessConfig && harnessConfig.harness)
+  const harnessNew = g.findRepo(join(home, '.pi/agent/lead/new-note.md'), { home })
+  assert.ok(harnessNew && harnessNew.harness)
+  const harnessTrackedTop = g.findRepo(join(home, 'README.md'), { home })
+  assert.ok(harnessTrackedTop && harnessTrackedTop.harness)
+  const harnessRoot = g.findRepo(home, { home })
+  assert.ok(harnessRoot && harnessRoot.harness)
+})
+
 test('heldAction resolves git and gh subcommands and common shell wrappers', () => {
   for (const cmd of [
     "bash -c 'git push origin HEAD'",

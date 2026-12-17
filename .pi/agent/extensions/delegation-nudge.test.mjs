@@ -8,7 +8,8 @@ import { resolveEffectiveSubagentModel } from '../npm/node_modules/pi-subagents/
 import { createJiti } from '../npm/node_modules/jiti/lib/jiti.mjs'
 
 const jiti = createJiti(import.meta.url, { fsCache: false })
-const { default: loadExtension, checkSubagentDeadline, decideGateCall, isAllowedGatePath, isRealPrompt, normalizeToolPath, resolveToolReadPath } =
+const { default: loadExtension, checkSubagentDeadline, decideGateCall, isAllowedGatePath, isRealPrompt, normalizeToolPath, resolveToolReadPath,
+  rewriteGatedReadError, stripThenRunForGatedLead } =
   await jiti.import('./delegation-nudge.ts')
 
 function fixture(t) {
@@ -1061,4 +1062,48 @@ test('unsupported acceptance keys are rejected before dispatch', (t) => {
     agent: 'worker', async: true, task: 'x',
     options: { acceptance: { level: 'checked', reason: 'non-code', evidence: ['manual-notes'] } },
   }), undefined)
+})
+
+test('gated lead schemas drop the always-blocked then_run field', (t) => {
+  const original = {
+    tools: [
+      { type: 'function', function: { name: 'write', parameters: { type: 'object', properties: { path: {}, content: {}, then_run: { type: 'object', required: ['command'] } }, required: ['path', 'content', 'then_run'] } } },
+      { type: 'function', function: { name: 'edit', parameters: { type: 'object', properties: { path: {}, edits: {}, then_run: { type: 'object' } }, required: ['path', 'edits'] } } },
+      { type: 'function', function: { name: 'read', parameters: { type: 'object', properties: { path: {}, then_run: { type: 'object' } } } } },
+      { name: 'write', parameters: { type: 'object', properties: { then_run: { type: 'object' }, content: {} }, required: ['then_run', 'content'] } },
+    ],
+  }
+  const payload = structuredClone(original)
+  const pi = fakePi(t, { PI_ORCH_NUDGE: '0' })
+  pi.emit('before_provider_request', { payload })
+  assert.equal(Object.hasOwn(payload.tools[0].function.parameters.properties, 'then_run'), false)
+  assert.equal(Object.hasOwn(payload.tools[1].function.parameters.properties, 'then_run'), false)
+  assert.deepEqual(payload.tools[0].function.parameters.required, ['path', 'content'])
+  assert.equal(Object.hasOwn(payload.tools[2].function.parameters.properties, 'then_run'), true)
+  assert.equal(Object.hasOwn(payload.tools[3].parameters.properties, 'then_run'), false)
+  assert.deepEqual(payload.tools[3].parameters.required, ['content'])
+  // Gate off: schemas stay untouched, so direct edits keep then_run.
+  const offPayload = structuredClone(original)
+  const off = fakePi(t, { PI_LEAD_GATE: '0', PI_ORCH_NUDGE: '0' })
+  off.emit('before_provider_request', { payload: offPayload })
+  assert.deepEqual(offPayload, original)
+  // Pure helper is idempotent on an empty/malformed payload.
+  stripThenRunForGatedLead(undefined)
+  stripThenRunForGatedLead({ tools: [{ type: 'function', function: { name: 'write', parameters: { properties: { then_run: {} } } } }] })
+})
+
+test('gated lead read-directory error suggests a scout, not a missing ls tool', async (t) => {
+  const text = '[E_NOT_TEXT] Path is a directory: /home/u/projects/p. Use ls to inspect directories.'
+  const pi = fakePi(t, { PI_ORCH_NUDGE: '0' })
+  const out = await pi.emit('tool_result', {
+    toolName: 'read', toolCallId: 'r1', isError: true, content: [{ type: 'text', text }],
+  })
+  assert.match(out.content[0].text, /Delegate a directory listing to a `scout` subagent/)
+  assert.doesNotMatch(out.content[0].text, /Use ls to inspect directories/)
+  const off = fakePi(t, { PI_LEAD_GATE: '0', PI_ORCH_NUDGE: '0' })
+  const untouched = await off.emit('tool_result', {
+    toolName: 'read', toolCallId: 'r2', isError: true, content: [{ type: 'text', text }],
+  })
+  assert.equal(untouched, undefined)
+  assert.deepEqual(rewriteGatedReadError([{ type: 'text', text: 'no change' }]), undefined)
 })
